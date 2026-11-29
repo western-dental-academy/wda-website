@@ -118,6 +118,13 @@ export function portableToText(blocks: PortableBlock[] | undefined): string {
     .join('\n\n')
 }
 
+// Prices and times stand out: larger, bold, navy.
+const EMPH = `font-size:16px;font-weight:700;color:${NAVY};`
+const PRICE_TIME_RE = /(\$\d[\d,]*(?:\.\d+)?(?:\/hour)?|approx\.\s\d+\s(?:hours?|hrs?)|\d+(?:\.\d+)?(?:–\d+)?[-\s](?:hours?|hrs?|days?|months?)(?:\s\(\d+\shours?\))?|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s\d{1,2}(?:(?:,\s|,?\sand\s)\d{1,2}\b)*)/g
+function emphasisePriceTime(text: string): string {
+  return esc(text).replace(PRICE_TIME_RE, m => `<strong style="${EMPH}">${m}</strong>`)
+}
+
 // ── Sections ─────────────────────────────────────────────────────────────────
 
 function workshopPrice(w: UpcomingWorkshop): string {
@@ -149,10 +156,10 @@ function workshopsSection(workshops: UpcomingWorkshop[], campaign: string): stri
         </td>
         <td valign="top">
           <p style="margin:0 0 4px;font-family:${HEAD_FONT};font-size:16px;font-weight:700;color:${NAVY};">${esc(w.title)}</p>
-          <p style="margin:0 0 6px;font-family:${BODY_FONT};font-size:13px;color:${MUTED};">${esc(formatAlberta(d))}${w.hasVirtualOption ? ' · In person or virtual' : ''}</p>
+          <p style="margin:0 0 6px;font-family:${BODY_FONT};font-size:13px;color:${MUTED};"><strong style="${EMPH}">${esc(formatAlberta(d))}</strong>${w.hasVirtualOption ? ' · In person or virtual' : ''}</p>
           ${w.description ? `<p style="margin:0 0 8px;font-family:${BODY_FONT};font-size:14px;line-height:1.55;color:${INK};">${esc(firstParagraph(w.description, 170))}</p>` : ''}
           <p style="margin:0;font-family:${BODY_FONT};font-size:13px;color:${INK};">
-            ${workshopPrice(w) ? `<span style="color:${MUTED};">${esc(workshopPrice(w))}</span> &nbsp;·&nbsp; ` : ''}
+            ${workshopPrice(w) ? `<strong style="${EMPH}">${esc(workshopPrice(w))}</strong> &nbsp;·&nbsp; ` : ''}
             <a href="${esc(utm(registerUrl(w), campaign))}" style="color:${AMBER};font-weight:700;text-decoration:none;">Register →</a>
           </p>
         </td>
@@ -170,7 +177,7 @@ function coursesSection(featured: NewsletterCourse | undefined, others: Newslett
   const featuredHtml = `
     ${featured.imageUrl ? `<a href="${esc(enroll(featured))}"><img src="${esc(featured.imageUrl)}?w=1072&h=603&fit=crop&auto=format" width="536" alt="${esc(featured.imageAlt || featured.title)}" style="display:block;width:100%;max-width:536px;height:auto;border:0;border-radius:10px;margin:0 0 16px;"></a>` : ''}
     <p style="margin:0 0 4px;font-family:${HEAD_FONT};font-size:19px;font-weight:700;color:${NAVY};">${esc(featured.title)}</p>
-    <p style="margin:0 0 10px;font-family:${BODY_FONT};font-size:13px;color:${MUTED};">${esc(meta(featured))}</p>
+    <p style="margin:0 0 10px;font-family:${BODY_FONT};font-size:13px;color:${MUTED};">${emphasisePriceTime(meta(featured))}</p>
     <p style="margin:0 0 18px;font-family:${BODY_FONT};font-size:15px;line-height:1.6;color:${INK};">${esc(firstParagraph(featured.description))}</p>
     ${button(enroll(featured), 'Start this course')}`
   const othersHtml = others.length ? `
@@ -178,7 +185,7 @@ function coursesSection(featured: NewsletterCourse | undefined, others: Newslett
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       ${others.map(c => `<tr><td style="padding:8px 0;border-top:1px solid #eef0f3;font-family:${BODY_FONT};font-size:14px;color:${INK};">
         <a href="${esc(enroll(c))}" style="color:${NAVY};font-weight:600;text-decoration:none;">${esc(c.title)}</a>
-        <span style="color:${MUTED};font-size:13px;"> · ${esc([c.price != null ? `$${c.price}` : '', c.hours != null ? `${c.hours} ${c.hours === 1 ? 'hr' : 'hrs'}` : ''].filter(Boolean).join(' · '))}</span>
+        <span style="${EMPH}"> · ${esc([c.price != null ? `$${c.price}` : '', c.hours != null ? `${c.hours} ${c.hours === 1 ? 'hr' : 'hrs'}` : ''].filter(Boolean).join(' · '))}</span>
       </td></tr>`).join('')}
     </table>` : ''
   return section(`${sectionTitle('Online course spotlight')}${featuredHtml}${othersHtml}`, { bg: PALE })
@@ -194,7 +201,7 @@ function highlightsSection(items: NewsletterContent['issue']['highlights'], camp
       ${paragraphs(h.body, `margin:0 0 10px;font-family:${BODY_FONT};font-size:15px;line-height:1.6;color:${INK};`)}
       ${h.details?.length ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 12px;">${h.details.filter(d => d?.trim()).map(d => `<tr>
         <td style="width:16px;vertical-align:top;padding:3px 0;font-family:${BODY_FONT};font-size:14px;color:${BLUE};">•</td>
-        <td style="padding:3px 0;font-family:${BODY_FONT};font-size:14px;line-height:1.5;color:${INK};">${esc(d)}</td>
+        <td style="padding:3px 0;font-family:${BODY_FONT};font-size:14px;line-height:1.5;color:${INK};">${emphasisePriceTime(d)}</td>
       </tr>`).join('')}</table>` : ''}
       ${h.linkUrl ? `<div style="margin-top:6px;">${button(utm(h.linkUrl, campaign), h.linkLabel?.trim() || 'Learn more', BLUE)}</div>` : ''}
     </td></tr></table>`).join('')

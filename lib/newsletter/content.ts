@@ -134,7 +134,7 @@ export async function buildContent(issue: NewsletterIssue, sendAt: Date): Promis
         ),
     sanity.fetch<NewsletterCourse[]>(
       `*[_type == "onlineCourse" && !(_id in path("drafts.**")) && active == true]
-        | order(_createdAt desc){
+        | order(price desc, _createdAt desc){
           _id, title, description, price, hours,
           "imageUrl": image.asset->url, "imageAlt": image.alt, "createdAt": _createdAt
         }`,

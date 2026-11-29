@@ -26,3 +26,16 @@ export const tutoringRatelimit = new Ratelimit({
   limiter: Ratelimit.slidingWindow(5, '10 m'),
   prefix: 'wda:tutoring',
 })
+
+
+// Checks a rate limit but never blocks a real visitor if Redis is down or
+// unreachable: the request is allowed and the error is logged.
+export async function allowRequest(limiter: Ratelimit, key: string): Promise<boolean> {
+  try {
+    const { success } = await limiter.limit(key)
+    return success
+  } catch (err) {
+    console.error('Rate limit unavailable, allowing request:', err)
+    return true
+  }
+}

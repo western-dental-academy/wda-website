@@ -6,6 +6,7 @@ export default function NewsletterSignup() {
   const [email, setEmail] = useState("");
   const [inputFocused, setInputFocused] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const [already, setAlready] = useState(false);
   const [fieldError, setFieldError] = useState("");
 
   function validate(): boolean {
@@ -31,12 +32,13 @@ async function handleSubmit(e: React.FormEvent) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || "Something went wrong. Please try again.")
+      setAlready(!!data.alreadySubscribed)
       setStatus("success");
-    } catch (err: any) {
+    } catch (err) {
       console.error('Subscribe error:', err)
-      setFieldError(err.message ?? "Something went wrong. Please try again.")
+      setFieldError(err instanceof Error && err.message ? err.message : "Something went wrong. Please try again.")
       setStatus("idle")
     }
   }
@@ -73,10 +75,12 @@ async function handleSubmit(e: React.FormEvent) {
               className="text-xl font-bold text-white mb-2"
               style={{ fontFamily: "var(--font-montserrat), sans-serif" }}
             >
-              You&apos;re on the list!
+              {already ? "You're already subscribed!" : "You're on the list!"}
             </h2>
             <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>
-              Thanks for subscribing. We&apos;ll be in touch with updates on new opportunities.
+              {already
+                ? "Good news: this email is already on our list, so you'll keep getting our monthly updates."
+                : "Thanks for subscribing. We'll be in touch with updates on new opportunities."}
             </p>
           </div>
         ) : (

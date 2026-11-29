@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
 import { createClient } from '@sanity/client'
-import { applyRatelimit } from '@/lib/ratelimit'
+import { allowRequest, applyRatelimit } from '@/lib/ratelimit'
 import { Resend } from 'resend'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
@@ -17,8 +17,7 @@ export async function POST(req: NextRequest) {
 
   // Rate limiting
   const ip = req.headers.get('x-forwarded-for') ?? '127.0.0.1'
-  const { success } = await applyRatelimit.limit(ip)
-  if (!success) {
+  if (!(await allowRequest(applyRatelimit, ip))) {
     return Response.json(
       { error: 'Too many requests. Please try again in a few minutes.' },
       { status: 429 }

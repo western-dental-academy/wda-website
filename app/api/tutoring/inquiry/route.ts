@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { tutoringRatelimit } from '@/lib/ratelimit'
+import { allowRequest, tutoringRatelimit } from '@/lib/ratelimit'
 import { TUTORING_AREAS, TUTORING_FORMATS, serviceTitle } from '@/lib/tutoring/shared'
 import {
   TUTORING_STAFF_INBOX,
@@ -19,11 +19,8 @@ const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(
 
 export async function POST(req: NextRequest) {
   const ip = req.headers.get('x-forwarded-for') ?? '127.0.0.1'
-  try {
-    const { success } = await tutoringRatelimit.limit(ip)
-    if (!success) return bad('Too many requests. Please try again in a few minutes.', 429)
-  } catch (err) {
-    console.error('Tutoring rate limit unavailable:', err)
+  if (!(await allowRequest(tutoringRatelimit, ip))) {
+    return bad('Too many requests. Please try again in a few minutes.', 429)
   }
 
   let b: Record<string, unknown>

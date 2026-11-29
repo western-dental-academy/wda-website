@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
 import { createClient } from '@sanity/client'
-import { subscribeRatelimit } from '@/lib/ratelimit'
+import { allowRequest, subscribeRatelimit } from '@/lib/ratelimit'
 import { sendWelcomeEmail } from '@/lib/newsletter/send'
 
 const client = createClient({
@@ -16,8 +16,7 @@ export async function POST(req: NextRequest) {
   
   // Rate limiting
   const ip = req.headers.get('x-forwarded-for') ?? '127.0.0.1'
-  const { success } = await subscribeRatelimit.limit(ip)
-  if (!success) {
+  if (!(await allowRequest(subscribeRatelimit, ip))) {
     return Response.json(
       { error: 'Too many requests. Please try again in a few minutes.' },
       { status: 429 }
@@ -42,7 +41,7 @@ export async function POST(req: NextRequest) {
       if (existing.active === false) {
         await client.patch(existing._id).set({ active: true, subscribedAt: new Date().toISOString() }).unset(['unsubscribedAt']).commit()
       }
-      return Response.json({ success: true, message: 'Already subscribed' })
+      return Response.json({ success: true, alreadySubscribed: existing.active !== false, message: 'Already subscribed' })
     }
 
     await client.create({
@@ -59,6 +58,6 @@ export async function POST(req: NextRequest) {
     return Response.json({ success: true, message: 'Subscribed successfully' })
   } catch (error) {
     console.error('Subscribe error:', error)
-    return Response.json({ error: 'Failed to subscribe' }, { status: 500 })
+    return Response.json({ error: 'Sorry, we could not subscribe you right now. Please try again, or email info@westerndentalacademy.com.' }, { status: 500 })
   }
 }

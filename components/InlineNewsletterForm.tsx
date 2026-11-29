@@ -12,6 +12,7 @@ export default function InlineNewsletterForm({
   const [email, setEmail]   = useState('')
   const [status, setStatus] = useState<'idle' | 'loading' | 'success'>('idle')
   const [error, setError]   = useState('')
+  const [already, setAlready] = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -27,8 +28,9 @@ export default function InlineNewsletterForm({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.')
+      setAlready(!!data.alreadySubscribed)
       setStatus('success')
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
@@ -39,7 +41,7 @@ export default function InlineNewsletterForm({
   if (status === 'success') {
     return (
       <p className="text-sm font-semibold" style={{ color: dark ? '#4A9FD4' : '#1E3560' }}>
-        {successMessage}
+        {already ? "You're already subscribed. You'll keep getting our updates." : successMessage}
       </p>
     )
   }

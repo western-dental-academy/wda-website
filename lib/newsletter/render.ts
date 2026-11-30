@@ -120,7 +120,7 @@ export function portableToText(blocks: PortableBlock[] | undefined): string {
 
 // Prices and times stand out: larger, bold, navy.
 const EMPH = `font-size:16px;font-weight:700;color:${NAVY};`
-const PRICE_TIME_RE = /(\$\d[\d,]*(?:\.\d+)?(?:\/hour)?|approx\.\s\d+\s(?:hours?|hrs?)|\d+(?:\.\d+)?(?:–\d+)?[-\s](?:hours?|hrs?|days?|months?)(?:\s\(\d+\shours?\))?|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s\d{1,2}(?:(?:,\s|,?\sand\s)\d{1,2}\b)*)/g
+const PRICE_TIME_RE = /(\d{1,2}:\d{2}\s?[AP]M|\$\d[\d,]*(?:\.\d+)?(?:\/hour)?|approx\.\s\d+\s(?:hours?|hrs?)|\d+(?:\.\d+)?(?:–\d+)?[-\s](?:hours?|hrs?|days?|months?)(?:\s\(\d+\shours?\))?|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s\d{1,2}(?:(?:,\s|,?\sand\s)\d{1,2}\b)*)/g
 function emphasisePriceTime(text: string): string {
   return esc(text).replace(PRICE_TIME_RE, m => `<strong style="${EMPH}">${m}</strong>`)
 }

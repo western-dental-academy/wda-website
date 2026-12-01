@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { isReferralExcluded } from '@/lib/giftCertificates'
+import { isReferralExcluded, referralDiscountCents } from '@/lib/giftCertificates'
 import { cleanReferrerEmail } from '@/lib/referrals'
 import { createClient } from '@sanity/client'
 import { createCheckout, type CheckoutLineItem } from '@/lib/payments/checkout'
@@ -231,7 +231,7 @@ export async function POST(req: NextRequest) {
         if (items.some(i => isReferralExcluded(i.workshopName))) {
           return Response.json({ error: 'Referral codes can’t be used for the National Board Guided Practice Workshop.' }, { status: 400 })
         }
-        giftDiscountCents = Math.round(subtotalCents * cert.percentOff / 100)
+        giftDiscountCents = referralDiscountCents(subtotalCents, cert.percentOff)
         availableBalanceCents = giftDiscountCents
         referralPercent = cert.percentOff
       } else {

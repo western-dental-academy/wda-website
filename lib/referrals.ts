@@ -2,7 +2,7 @@ import { createClient } from '@sanity/client'
 import { Resend } from 'resend'
 import {
   generateGiftCode, getExpiryDate, formatExpiryDisplay, isReferralExcluded,
-  REFERRAL_PERCENT_OFF, REFERRAL_EXPIRY_MONTHS,
+  REFERRAL_PERCENT_OFF, REFERRAL_EXPIRY_MONTHS, REFERRAL_MAX_DISCOUNT,
 } from '@/lib/giftCertificates'
 import { SHOW_NDAEB_CONTENT } from "@/lib/featureFlags";
 
@@ -134,7 +134,7 @@ function referralEmailHtml(firstName: string, code: string, expiry: string, frie
     <p style="color:#0D3B6E;font-size:15px;margin:0 0 16px;">Hi ${firstName},</p>
     <p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">
       ${friend ? `${friend} registered with us and named you as the person who referred them.` : 'Someone you referred just registered with us.'}
-      As a thank you, here is ${REFERRAL_PERCENT_OFF}% off your next WDA event, guest speaker or online course.
+      As a thank you, here is ${REFERRAL_PERCENT_OFF}% off (up to a maximum value of $${REFERRAL_MAX_DISCOUNT}) your next WDA event, guest speaker or online course.
     </p>
     <div style="background:#F4F7F9;border-radius:8px;padding:20px 24px;margin:0 0 20px;text-align:center;">
       <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:rgba(13,59,110,0.5);">Your code</p>

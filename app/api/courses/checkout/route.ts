@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { createClient } from '@sanity/client'
 import { createCheckout } from '@/lib/payments/checkout'
 import { cleanReferrerEmail } from '@/lib/referrals'
+import { referralDiscountCents } from '@/lib/giftCertificates'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -70,7 +71,7 @@ export async function POST(req: NextRequest) {
     if (new Date(cert.expiresAt) < new Date()) return Response.json({ error: 'This referral code has expired.' }, { status: 400 })
     referral = { _id: cert._id, code, percentOff: cert.percentOff }
   }
-  const discountCents = referral ? Math.round(priceCents * referral.percentOff / 100) : 0
+  const discountCents = referral ? referralDiscountCents(priceCents, referral.percentOff) : 0
 
   // Only keep an office id that exists (picked from the outreach office list)
   const validOfficeId = officeId

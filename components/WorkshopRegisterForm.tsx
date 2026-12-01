@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import OfficePicker, { type OfficeValue } from "@/components/OfficePicker";
+import { REFERRAL_MAX_DISCOUNT } from "@/lib/giftCertificates";
 import { SHOW_NDAEB_CONTENT, NDAEB_WORKSHOP_NAME } from "@/lib/featureFlags";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -784,7 +785,7 @@ function WorkshopRegisterFormInner() {
                   />
                 </div>
                 <p className="mt-1.5 text-xs" style={{ color: "rgba(43,48,58,0.45)" }}>
-                  If a friend sent you our way, add their name. Add their email too and we&apos;ll email them 25% off their next event or course as a thank you.
+                  If a friend sent you our way, add their name. Add their email too and we&apos;ll email them 25% off (up to $100) their next event or course as a thank you.
                 </p>
               </div>
             )}
@@ -936,7 +937,7 @@ function WorkshopRegisterFormInner() {
               const price = isOnlineCourse ? (selectedCourseObj?.price ?? 0)
                 : deliveryMethod === 'virtual' && selectedDateObj?.virtualPrice != null ? selectedDateObj.virtualPrice
                 : WORKSHOP_PRICES[form.workshop] ?? 0;
-              const off = Math.round(price * giftCertInfo.percentOff) / 100;
+              const off = Math.min(Math.round(price * giftCertInfo.percentOff) / 100, REFERRAL_MAX_DISCOUNT);
               return (
                 <div className="mt-2 rounded-lg px-3 py-2.5 text-xs" style={{ backgroundColor: "rgba(22,163,74,0.07)", border: "1px solid rgba(22,163,74,0.25)" }}>
                   <p className="font-semibold" style={{ color: "#16a34a" }}>

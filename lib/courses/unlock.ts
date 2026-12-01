@@ -7,6 +7,7 @@
 import { createClient } from '@sanity/client'
 import { Resend } from 'resend'
 import { enrollUserInCourse, isCourseCompleteInMoodle } from '@/lib/moodle'
+import type { CompletionOutcome } from '@/lib/courses/completion'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -149,4 +150,34 @@ async function sendUnlockedEmail(e: LockedEnrollment, courseName: string) {
   </div>
 </div>`,
   })
+}
+
+// Moodle has no outgoing completion webhook installed, so look for finished
+// courses ourselves: any active course enrolment that Moodle now reports as
+// complete is processed (certificate email, bundle completion, next unlock).
+export async function sweepCompletions(
+  opts: { moodleUserId?: number } = {}
+): Promise<Array<{ enrollmentId: string; outcome: CompletionOutcome['outcome'] | 'error'; error?: string }>> {
+  const { processCourseCompletion } = await import('@/lib/courses/completion')
+  const byUser = opts.moodleUserId != null
+  const active = await client.fetch<Array<{ _id: string; moodleUserId?: number; moodleCourseId?: number }>>(
+    `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && status in ["active", "extended"]
+       && defined(moodleUserId) && defined(course->moodleCourseId) && !defined(completedAt)
+       ${byUser ? '&& moodleUserId == $uid' : ''}]{
+      _id, moodleUserId, "moodleCourseId": course->moodleCourseId
+    }`,
+    byUser ? { uid: opts.moodleUserId } : {}
+  )
+
+  const results: Array<{ enrollmentId: string; outcome: CompletionOutcome['outcome'] | 'error'; error?: string }> = []
+  for (const e of active) {
+    try {
+      if (!(await isCourseCompleteInMoodle(e.moodleUserId!, e.moodleCourseId!))) continue
+      const r = await processCourseCompletion(e.moodleUserId!, e.moodleCourseId!)
+      results.push({ enrollmentId: e._id, outcome: r.outcome })
+    } catch (err) {
+      results.push({ enrollmentId: e._id, outcome: 'error', error: String(err) })
+    }
+  }
+  return results
 }

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import Wes from '@/components/Wes'
-import { unlockCourses } from '@/lib/courses/unlock'
+import { unlockCourses, sweepCompletions } from '@/lib/courses/unlock'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,9 +16,10 @@ export default async function UnlockPage({
   const moodleUserId = Number(uid)
   const MOODLE = process.env.MOODLE_URL ?? 'https://learn.westerndentalacademy.com'
 
-  const results = Number.isInteger(moodleUserId) && moodleUserId > 0
-    ? await unlockCourses({ moodleUserId }).catch(() => [])
-    : []
+  const valid = Number.isInteger(moodleUserId) && moodleUserId > 0
+  // Record the course they just finished (sends its certificate), then unlock
+  if (valid) await sweepCompletions({ moodleUserId }).catch(() => [])
+  const results = valid ? await unlockCourses({ moodleUserId }).catch(() => []) : []
 
   const unlocked = results.filter(r => r.outcome === 'unlocked')
   const waiting  = results.filter(r => r.outcome === 'waiting')

@@ -235,7 +235,7 @@ function referralSection(campaign: string): string {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${NAVY};border-radius:12px;"><tr>
       <td style="padding:22px 24px;">
         <p style="margin:0 0 6px;font-family:${HEAD_FONT};font-size:17px;font-weight:700;color:#ffffff;">Refer a friend, get 25% off</p>
-        <p style="margin:0 0 14px;font-family:${BODY_FONT};font-size:14px;line-height:1.6;color:rgba(255,255,255,0.8);">When a colleague registers for a workshop or online course and adds your email as the person who referred them, we'll email you a 25% off code for your next one.</p>
+        <p style="margin:0 0 14px;font-family:${BODY_FONT};font-size:14px;line-height:1.6;color:rgba(255,255,255,0.8);">When a colleague registers for a workshop or online course and adds your email as the person who referred them, we'll email you a 25% off code for your next one (up to a maximum value of $100).</p>
         <a href="${esc(utm(`${SITE_URL}/professional-development`, campaign))}" style="font-family:${HEAD_FONT};font-size:14px;font-weight:700;color:#FFB45C;text-decoration:none;">Share WDA with a colleague →</a>
       </td>
     </tr></table>`)
@@ -342,7 +342,7 @@ export function renderNewsletter(content: NewsletterContent, opts: { unsubscribe
   }
   if (issue.tip?.body) t.push('TIP OF THE MONTH', '', issue.tip.title ?? '', issue.tip.body, '')
   if (issue.spotlight?.body || issue.spotlight?.title) t.push('BEHIND THE SCENES', '', issue.spotlight.title ?? '', issue.spotlight.body ?? '', issue.spotlight.linkUrl || issue.spotlight.postUrl || '', '')
-  if (issue.showReferral !== false) t.push("REFER A FRIEND, GET 25% OFF: when a colleague registers and adds your email as the person who referred them, we'll email you a 25% off code.", '')
+  if (issue.showReferral !== false) t.push("REFER A FRIEND, GET 25% OFF: when a colleague registers and adds your email as the person who referred them, we'll email you a 25% off code (up to a maximum value of $100).", '')
   t.push('---', 'Western Dental Academy', MAILING_ADDRESS, REASON, `Unsubscribe: ${unsub}`)
 
   return { html, text: t.join('\n').replace(/\n{3,}/g, '\n\n') }

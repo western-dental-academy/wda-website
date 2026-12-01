@@ -44,9 +44,11 @@ export async function POST(req: NextRequest) {
     moodleCourseId: number
     accessDurationDays: number
     hours: number
+    isBundle: boolean
   } | null>(
     `*[_type == "onlineCourse" && !(_id in path("drafts.**")) && _id == $id && active == true][0]{
-      _id, title, price, moodleCourseId, accessDurationDays, hours
+      _id, title, price, moodleCourseId, accessDurationDays, hours,
+      "isBundle": count(includedCourses) > 0
     }`,
     { id: courseId }
   )
@@ -110,7 +112,7 @@ export async function POST(req: NextRequest) {
     lineItems: [
       {
         name: course.title,
-        description: `Online refresher course — ${course.accessDurationDays ?? 365} days access`
+        description: `${course.isBundle ? 'Online certificate' : 'Online refresher course'} — ${course.accessDurationDays ?? 365} days access`
           + (referral ? ` (referral code ${referral.code}: ${referral.percentOff}% off)` : ''),
         amountCents: priceCents - discountCents,
       },

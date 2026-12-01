@@ -130,3 +130,17 @@ export async function reactivateUserEnrollment(
     'enrolments[0][suspend]': '0',
   })
 }
+
+// True when Moodle marks the user's course completion as complete.
+// Needs course completion set up in that course, and
+// core_completion_get_course_completion_status added to the web service.
+export async function isCourseCompleteInMoodle(
+  moodleUserId: number,
+  moodleCourseId: number
+): Promise<boolean> {
+  const data = await moodlePost('core_completion_get_course_completion_status', {
+    courseid: String(moodleCourseId),
+    userid: String(moodleUserId),
+  }) as { completionstatus?: { completed?: boolean } }
+  return data?.completionstatus?.completed === true
+}

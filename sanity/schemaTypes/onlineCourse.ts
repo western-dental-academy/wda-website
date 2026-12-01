@@ -47,7 +47,45 @@ export default defineType({
       name: 'moodleCourseId',
       title: 'Moodle Course ID',
       type: 'number',
-      validation: Rule => Rule.required().integer().positive(),
+      description: 'Leave blank for a certificate/program that is sold as a bundle of the courses listed under "Included Courses"',
+      validation: Rule => Rule.integer().positive().custom((value, ctx) => {
+        const included = (ctx.document as { includedCourses?: unknown[] } | undefined)?.includedCourses
+        if (value == null && !(included && included.length > 0)) return 'Required (unless Included Courses are listed)'
+        return true
+      }),
+    }),
+    defineField({
+      name: 'includedCourses',
+      title: 'Included Courses (certificate / program bundle)',
+      type: 'array',
+      description: 'Buying this item enrols the student in each course below instead of a single Moodle course. A course with "Unlocks after" stays locked until the student completes that course in Moodle.',
+      of: [
+        {
+          type: 'object',
+          name: 'includedCourse',
+          fields: [
+            defineField({
+              name: 'course',
+              title: 'Course',
+              type: 'reference',
+              to: [{ type: 'onlineCourse' }],
+              validation: Rule => Rule.required(),
+            }),
+            defineField({
+              name: 'unlockAfter',
+              title: 'Unlocks after (leave blank = open from the start)',
+              type: 'reference',
+              to: [{ type: 'onlineCourse' }],
+            }),
+          ],
+          preview: {
+            select: { title: 'course.title', after: 'unlockAfter.title' },
+            prepare({ title, after }: { title?: string; after?: string }) {
+              return { title: title ?? 'Course', subtitle: after ? `Unlocks after ${after}` : 'Open from the start' }
+            },
+          },
+        },
+      ],
     }),
     defineField({
       name: 'accessDurationDays',

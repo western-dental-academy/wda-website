@@ -23,6 +23,60 @@ export interface CourseFulfilment {
   courseName: string
 }
 
+interface BundleItem {
+  courseId: string
+  title?: string
+  moodleCourseId?: number
+  unlockAfterId?: string
+}
+
+// Creates the per-course enrolments for a bundle purchase. Courses without a
+// prerequisite are enrolled in Moodle now; the rest start "locked" and are
+// opened by lib/courses/unlock.ts. Deterministic ids keep this idempotent.
+async function createBundleEnrollments(
+  parentId: string,
+  items: BundleItem[],
+  moodleUserId: number | null,
+  now: Date,
+  expiry: Date
+) {
+  const parent = await client.fetch<{ student?: Record<string, unknown> } | null>(
+    `*[_id == $id][0]{ student }`,
+    { id: parentId }
+  )
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    const locked = Boolean(item.unlockAfterId)
+    let enrolled = false
+    if (!locked && moodleUserId != null && item.moodleCourseId) {
+      try {
+        await enrollUserInCourse(moodleUserId, item.moodleCourseId, expiry)
+        enrolled = true
+      } catch (err) {
+        console.error('Moodle bundle enrolment error:', item.title, err)
+      }
+    }
+
+    await client.createIfNotExists({
+      _id: `${parentId}-course-${i + 1}`,
+      _type: 'courseEnrollment',
+      student: parent?.student,
+      course: { _type: 'reference', _ref: item.courseId },
+      courseName: item.title,
+      parentEnrollment: { _type: 'reference', _ref: parentId },
+      ...(item.unlockAfterId ? { unlockAfterCourse: { _type: 'reference', _ref: item.unlockAfterId } } : {}),
+      ...(moodleUserId != null ? { moodleUserId } : {}),
+      // Not 'paid': the parent enrolment carries the payment, so revenue counts stay right
+      stripePaymentStatus: 'included',
+      status: locked ? 'locked' : 'active',
+      enrolledAt: now.toISOString(),
+      ...(enrolled ? { accessGrantedAt: now.toISOString() } : {}),
+      accessExpiresAt: expiry.toISOString(),
+    })
+  }
+}
+
 export async function fulfilCourseCheckout(session: CheckoutSession): Promise<CourseFulfilment | null> {
   if (!session.paid) return null
 
@@ -53,13 +107,28 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
     const expiry = new Date(now.getTime() + accessDurationDays * 24 * 60 * 60 * 1000)
     accessExpiresAt = expiry.toISOString()
 
+    // Certificate / program bundle: one enrolment per included course
+    const bundle = (await client.fetch<BundleItem[] | null>(
+      `*[_id == $id][0].course->includedCourses[]{
+        "courseId": course._ref,
+        "title": course->title,
+        "moodleCourseId": course->moodleCourseId,
+        "unlockAfterId": unlockAfter._ref
+      }`,
+      { id: enrollmentId }
+    )) ?? []
+
     // Moodle enrollment
     let moodleUserId: number | null = null
     try {
       moodleUserId = await getOrCreateMoodleUser(studentEmail, studentFirstName, studentLastName)
-      await enrollUserInCourse(moodleUserId, moodleCourseId, expiry)
+      if (bundle.length === 0) await enrollUserInCourse(moodleUserId, moodleCourseId, expiry)
     } catch (err) {
       console.error('Moodle enrollment error:', err)
+    }
+
+    if (bundle.length > 0) {
+      await createBundleEnrollments(enrollmentId, bundle, moodleUserId, now, expiry)
     }
 
     // Update Sanity enrollment
@@ -100,6 +169,18 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
       year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Regina',
     })
 
+    const titleOf = (id?: string) => bundle.find(b => b.courseId === id)?.title ?? 'the previous course'
+    const bundleHtml = bundle.length === 0 ? '' : `
+    <div style="background:#F4F7F9;border-radius:8px;padding:20px 24px;margin:0 0 20px;">
+      <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:rgba(13,59,110,0.5);">Your Courses</p>
+      <ul style="margin:0;padding-left:18px;color:#374151;font-size:14px;line-height:1.8;">
+        ${bundle.map(b => b.unlockAfterId
+          ? `<li><strong>${b.title ?? 'Course'}</strong>: unlocks when you complete ${titleOf(b.unlockAfterId)}</li>`
+          : `<li><strong>${b.title ?? 'Course'}</strong>: open now</li>`).join('')}
+      </ul>
+      <p style="margin:8px 0 0;color:#6b7280;font-size:13px;line-height:1.6;">We'll email you each time a new course opens.</p>
+    </div>`
+
     try {
       await resend.emails.send({
         from: 'Western Dental Academy <info@westerndentalacademy.com>',
@@ -121,9 +202,9 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
       <ol style="margin:0;padding-left:18px;color:#374151;font-size:14px;line-height:1.8;">
         <li>Visit <a href="https://learn.westerndentalacademy.com" style="color:#378ADD;">learn.westerndentalacademy.com</a></li>
         <li>You will receive a separate email from Moodle to set your password</li>
-        <li>Log in and navigate to <strong>${courseName}</strong> to begin</li>
+        <li>Log in and navigate to <strong>${bundle.length > 0 ? (bundle.find(b => !b.unlockAfterId)?.title ?? courseName) : courseName}</strong> to begin</li>
       </ol>
-    </div>
+    </div>${bundleHtml}
     <p style="color:#374151;font-size:13px;line-height:1.6;margin:0;">
       Questions? <a href="mailto:info@westerndentalacademy.com" style="color:#378ADD;">info@westerndentalacademy.com</a>
     </p>

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { createClient } from '@sanity/client'
 import { Resend } from 'resend'
 import { generateCompletionCertificate } from '@/lib/courses/completionCertificate'
+import { unlockCourses } from '@/lib/courses/unlock'
 
 export const dynamic = 'force-dynamic'
 
@@ -141,6 +142,13 @@ export async function POST(req: NextRequest) {
     } catch (err) {
       console.error('Completion email error:', err)
     }
+  }
+
+  // Staged certificates: open the next course if this one was its prerequisite
+  try {
+    await unlockCourses({ moodleUserId })
+  } catch (err) {
+    console.error('Course unlock after completion error:', err)
   }
 
   return Response.json({ success: true, enrollmentId: enrollment._id })

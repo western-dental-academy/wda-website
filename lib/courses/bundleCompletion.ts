@@ -1,0 +1,95 @@
+// When the last course in a certificate bundle is completed, mark the bundle
+// (certificate) enrolment complete and email the overall certificate.
+// Called from the Moodle completion webhook. Safe to call more than once.
+import { createClient } from '@sanity/client'
+import { Resend } from 'resend'
+import { generateCompletionCertificate } from '@/lib/courses/completionCertificate'
+
+const client = createClient({
+  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
+  dataset:   process.env.NEXT_PUBLIC_SANITY_DATASET!,
+  token:     process.env.SANITY_API_TOKEN!,
+  apiVersion: '2024-01-01',
+  useCdn: false,
+})
+
+const resend = new Resend(process.env.RESEND_API_KEY)
+
+export async function completeBundleIfDone(parentId: string): Promise<boolean> {
+  const parent = await client.fetch<{
+    _id: string
+    status?: string
+    completedAt?: string
+    courseName?: string
+    student?: { firstName?: string; lastName?: string; email?: string }
+    bundleHours?: number
+    childTotal: number
+    childDone: number
+    childHours: number
+  } | null>(
+    `*[_id == $id][0]{
+      _id, status, completedAt, courseName, student,
+      "bundleHours": course->hours,
+      "childTotal": count(*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id]),
+      "childDone":  count(*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id && status == "completed"]),
+      "childHours": math::sum(*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id].course->hours)
+    }`,
+    { id: parentId }
+  )
+
+  if (!parent || parent.completedAt) return false
+  if (parent.childTotal === 0 || parent.childDone < parent.childTotal) return false
+
+  const completedAt = new Date().toISOString()
+  const hours = parent.bundleHours ?? parent.childHours ?? 0
+  const firstName = parent.student?.firstName ?? ''
+  const lastName  = parent.student?.lastName ?? ''
+  const name = parent.courseName ?? 'Certificate'
+
+  let pdf: Buffer | null = null
+  try {
+    pdf = await generateCompletionCertificate({ firstName, lastName, courseName: name, completedAt, hours })
+  } catch (err) {
+    console.error('Bundle certificate generation error:', err)
+  }
+
+  await client.patch(parent._id).set({
+    status: 'completed',
+    completedAt,
+    certificateSent: pdf != null,
+  }).commit()
+
+  if (pdf && parent.student?.email) {
+    await resend.emails.send({
+      from: 'Western Dental Academy <info@westerndentalacademy.com>',
+      to: parent.student.email,
+      subject: `Congratulations! You've completed ${name}`,
+      html: `
+<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;">
+  <div style="background-color:#0D3B6E;padding:28px 32px;">
+    <h1 style="color:#ffffff;margin:0;font-size:20px;font-weight:700;">Certificate Complete</h1>
+    <p style="color:rgba(255,255,255,0.5);margin:8px 0 0;font-size:13px;">Western Dental Academy</p>
+  </div>
+  <div style="padding:32px;background:#ffffff;border:1px solid #e5e7eb;">
+    <p style="color:#0D3B6E;font-size:15px;margin:0 0 16px;">Hi ${firstName || 'there'},</p>
+    <p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">
+      Congratulations! You have completed every course in <strong>${name}</strong>.
+      Your certificate is attached to this email.
+    </p>
+    <p style="color:#374151;font-size:13px;line-height:1.6;margin:0;">
+      Questions? <a href="mailto:info@westerndentalacademy.com" style="color:#378ADD;">info@westerndentalacademy.com</a>
+    </p>
+  </div>
+  <div style="padding:16px 32px;background:#F4F7F9;text-align:center;">
+    <p style="color:#9ca3af;font-size:11px;margin:0;">Western Dental Academy — westerndentalacademy.com</p>
+  </div>
+</div>`,
+      attachments: [{
+        filename: `WDA-Certificate-${firstName}-${lastName}.pdf`,
+        content: pdf,
+      }],
+    }).catch(err => console.error('Bundle certificate email error:', err))
+  }
+
+  return true
+}

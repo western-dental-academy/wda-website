@@ -28,6 +28,9 @@ interface Enrollment {
   lastReminderSentAt?: string
   midpointReminderSentAt?: string
   extensionPrice?: number
+  // Course enrolment inside a certificate bundle: the bundle's own enrolment
+  // sends the reminder and expiry emails, so these stay quiet
+  isBundleCourse?: boolean
 }
 
 export async function GET(req: NextRequest) {
@@ -47,7 +50,8 @@ export async function GET(req: NextRequest) {
       "courseName": courseName,
       "studentEmail": student.email,
       "studentFirstName": student.firstName,
-      "extensionPrice": course->extensionPrice
+      "extensionPrice": course->extensionPrice,
+      "isBundleCourse": defined(parentEnrollment)
     }`
   )
 
@@ -55,7 +59,6 @@ export async function GET(req: NextRequest) {
   const reminded: string[]           = []
   const midpointReminded: string[]   = []
   const errors: string[]             = []
-  const TEN_DAYS_MS = 10 * 24 * 60 * 60 * 1000
 
   for (const enrollment of enrollments) {
     if (!enrollment.accessExpiresAt) continue
@@ -71,7 +74,7 @@ export async function GET(req: NextRequest) {
         expired.push(enrollment._id)
 
         // Send expiry notification
-        if (enrollment.studentEmail) {
+        if (enrollment.studentEmail && !enrollment.isBundleCourse) {
           await resend.emails.send({
             from: 'Western Dental Academy <info@westerndentalacademy.com>',
             to: enrollment.studentEmail,
@@ -104,10 +107,10 @@ export async function GET(req: NextRequest) {
       } catch (err) {
         errors.push(`${enrollment._id}: ${String(err)}`)
       }
-    } else if (!enrollment.midpointReminderSentAt && enrollment.enrolledAt) {
-      // Midpoint reminder — send once when enrolledAt + 10 days has passed and course not yet expired
-      const enrolledAt = new Date(enrollment.enrolledAt)
-      const midpoint   = new Date(enrolledAt.getTime() + TEN_DAYS_MS)
+    } else if (!enrollment.midpointReminderSentAt && enrollment.enrolledAt && !enrollment.isBundleCourse
+      && now >= new Date((new Date(enrollment.enrolledAt).getTime() + expiresAt.getTime()) / 2)) {
+      // Midpoint reminder — send once at the halfway point of the access period
+      const midpoint   = new Date((new Date(enrollment.enrolledAt).getTime() + expiresAt.getTime()) / 2)
       if (now >= midpoint && enrollment.studentEmail) {
         const expiryDisplay = expiresAt.toLocaleDateString('en-CA', {
           weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Regina',
@@ -174,7 +177,7 @@ export async function GET(req: NextRequest) {
         ? new Date(enrollment.lastReminderSentAt) > new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000)
         : false
 
-      if (!alreadySent && enrollment.studentEmail) {
+      if (!alreadySent && enrollment.studentEmail && !enrollment.isBundleCourse) {
         const expiryDisplay = expiresAt.toLocaleDateString('en-CA', {
           year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Regina',
         })

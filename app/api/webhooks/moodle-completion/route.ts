@@ -3,6 +3,7 @@ import { createClient } from '@sanity/client'
 import { Resend } from 'resend'
 import { generateCompletionCertificate } from '@/lib/courses/completionCertificate'
 import { unlockCourses } from '@/lib/courses/unlock'
+import { completeBundleIfDone } from '@/lib/courses/bundleCompletion'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
     courseName: string
     student: { firstName: string; lastName: string; email: string }
     courseHours?: number
+    parentId?: string
   } | null>(
     `*[_type == "courseEnrollment" && !(_id in path("drafts.**"))
        && moodleUserId == $uid
@@ -53,7 +55,8 @@ export async function POST(req: NextRequest) {
        && status in ["active", "extended"]][0]{
       _id, status, completedAt, certificateSent, courseName,
       student{ firstName, lastName, email },
-      "courseHours": course->hours
+      "courseHours": course->hours,
+      "parentId": parentEnrollment._ref
     }`,
     { uid: moodleUserId, cid: moodleCourseId }
   )
@@ -141,6 +144,15 @@ export async function POST(req: NextRequest) {
       })
     } catch (err) {
       console.error('Completion email error:', err)
+    }
+  }
+
+  // Last course of a certificate: mark the certificate complete and email it
+  if (enrollment.parentId) {
+    try {
+      await completeBundleIfDone(enrollment.parentId)
+    } catch (err) {
+      console.error('Bundle completion error:', err)
     }
   }
 

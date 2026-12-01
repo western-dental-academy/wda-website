@@ -100,6 +100,18 @@ defineField({
       initialValue: () => new Date().toISOString(),
     }),
     defineField({
+      name: 'paymentRemindersSent',
+      title: 'Payment Reminders Sent',
+      type: 'number',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'lastPaymentReminderAt',
+      title: 'Last Payment Reminder At',
+      type: 'datetime',
+      readOnly: true,
+    }),
+    defineField({
       name: 'acceptedDate',
       title: 'Accepted Date',
       type: 'datetime',

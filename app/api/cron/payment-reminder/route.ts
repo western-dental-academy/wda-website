@@ -11,6 +11,11 @@ const client = createClient({
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
+// At most 3 reminders per accepted student, at least 4 days apart
+// (about day 3, day 7 and day 11 after acceptance), then they stop.
+const MAX_REMINDERS = 3
+const DAYS_BETWEEN = 4
+
 export async function GET(req: Request) {
   // Verify this is called by Vercel Cron
   const authHeader = req.headers.get('authorization')
@@ -24,11 +29,13 @@ export async function GET(req: Request) {
     threeDaysAgo.setDate(threeDaysAgo.getDate() - 3)
 
     const unpaidStudents = await client.fetch(
-      `*[_type == "student" && !(_id in path("drafts.**")) && status == "accepted" && paymentStatus == "unpaid" && acceptedDate < $cutoff]{
+      `*[_type == "student" && !(_id in path("drafts.**")) && status == "accepted" && paymentStatus == "unpaid" && acceptedDate < $cutoff
+         && coalesce(paymentRemindersSent, 0) < $maxReminders
+         && (!defined(lastPaymentReminderAt) || lastPaymentReminderAt < $gapCutoff)]{
         _id, firstName, lastName, email, tuitionAmount,
         program->{ title }
       }`,
-      { cutoff: threeDaysAgo.toISOString() }
+      { cutoff: threeDaysAgo.toISOString(), maxReminders: MAX_REMINDERS, gapCutoff: new Date(Date.now() - DAYS_BETWEEN * 24 * 60 * 60 * 1000).toISOString() }
     )
 
     if (unpaidStudents.length === 0) {
@@ -85,6 +92,18 @@ export async function GET(req: Request) {
           `,
         })
       )
+    )
+
+    // Count each successful reminder so the cap and spacing hold
+    const nowIso = new Date().toISOString()
+    await Promise.allSettled(
+      results.map((r, i) => r.status === 'fulfilled'
+        ? client.patch(unpaidStudents[i]._id)
+            .setIfMissing({ paymentRemindersSent: 0 })
+            .inc({ paymentRemindersSent: 1 })
+            .set({ lastPaymentReminderAt: nowIso })
+            .commit()
+        : Promise.resolve(null))
     )
 
     const sent = results.filter(r => r.status === 'fulfilled').length

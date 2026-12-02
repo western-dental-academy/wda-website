@@ -16,7 +16,12 @@ export async function GET(req: NextRequest) {
     body: JSON.stringify({ enrollmentId }),
   })
 
-  const data = await res.json() as { url?: string; error?: string }
+  const data = await res.json() as { url?: string; error?: string; expired?: boolean }
+
+  // Expired: send them to the portal to request an extension instead
+  if (data.expired) {
+    return NextResponse.redirect(`${origin}/portal?extension=expired`)
+  }
 
   if (!res.ok || !data.url) {
     return NextResponse.json({ error: data.error ?? 'Failed to create checkout session' }, { status: 500 })

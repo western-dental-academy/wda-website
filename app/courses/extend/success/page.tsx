@@ -75,8 +75,8 @@ async function ExtendSuccessContent({ sessionId }: { sessionId: string }) {
           </a>
 
           <div className="mt-4">
-            <Link href="/staff" className="text-sm" style={{ color: '#378ADD' }}>
-              ← Back to Staff Portal
+            <Link href="/portal" className="text-sm" style={{ color: '#378ADD' }}>
+              ← Back to Student Portal
             </Link>
           </div>
         </div>

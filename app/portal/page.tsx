@@ -6,6 +6,9 @@ import { getMoodleProgress, getMoodleGrades, getMoodleCourseContents, getMoodleA
 import { stripe } from '@/lib/stripe/client'
 import PortalTabs from '@/components/PortalTabs'
 import type { SerializedCharge, SerializedWorkshopDate, SerializedWorkshopRegistration } from '@/components/PortalTabs'
+import { FormsHelp, MyCourses, PoliciesList, PolicyNotice, type PortalFormSummary } from '@/components/portal/StudentCoursesAndPolicies'
+import { getFormsForEnrollments, getLearnerCourses, verifiedEmails } from '@/lib/studentForms/server'
+import { policiesForLearner } from '@/lib/studentForms/policies'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -23,7 +26,8 @@ const STATUS_COLOUR: Record<string, string> = {
   withdrawn: '#888888',
 }
 
-export default async function PortalPage() {
+export default async function PortalPage({ searchParams }: { searchParams: Promise<{ extension?: string }> }) {
+  const { extension } = await searchParams
   const user = await currentUser()
   const email = user?.emailAddresses[0]?.emailAddress ?? ''
 
@@ -51,6 +55,21 @@ export default async function PortalPage() {
     }`,
     { email }
   )
+
+  // Online courses (PD learners), their extension / withdrawal forms, and student policies
+  const learnerEmails = verifiedEmails(user)
+  const pdCourses = await getLearnerCourses(learnerEmails)
+  const [pdForms, studentPolicies] = await Promise.all([
+    getFormsForEnrollments(pdCourses.map(c => c._id)) as Promise<PortalFormSummary[]>,
+    student || pdCourses.length
+      ? policiesForLearner(
+          learnerEmails,
+          [student?.acceptedDate, student?.applicationDate, ...pdCourses.map(c => c.enrolledAt)]
+            .filter((d): d is string => !!d)
+            .sort()[0],
+        )
+      : Promise.resolve([]),
+  ])
 
   // Stripe payment history — serialise to plain objects
   let paymentHistory: SerializedCharge[] | null = null
@@ -159,7 +178,7 @@ export default async function PortalPage() {
               className="text-3xl font-bold text-white mb-1"
               style={{ fontFamily: 'var(--font-montserrat), sans-serif' }}
             >
-              Welcome back, {student?.firstName ?? user?.firstName ?? 'Student'}.
+              Welcome back, {student?.firstName ?? pdCourses[0]?.firstName ?? user?.firstName ?? 'Student'}.
             </h1>
             {student?.program?.title && (
               <p className="text-sm" style={{ color: 'rgba(255,255,255,0.55)' }}>
@@ -192,8 +211,18 @@ export default async function PortalPage() {
         </div>
       </div>
 
-      {/* Tab content */}
-      <PortalTabs
+      <PolicyNotice policies={studentPolicies} />
+
+      {(pdCourses.length > 0 || (!student && studentPolicies.length > 0)) && (
+        <div className={`max-w-4xl mx-auto px-6 ${student ? 'pt-8' : 'py-10'} flex flex-col gap-6`}>
+          <MyCourses courses={pdCourses} forms={pdForms} extensionNotice={extension === 'expired'} />
+          {pdCourses.length > 0 && <FormsHelp />}
+          {!student && <PoliciesList policies={studentPolicies} />}
+        </div>
+      )}
+
+      {/* Tab content (DAC students; also shows "No Application Found" to anyone with no courses) */}
+      {(student || pdCourses.length === 0) && <PortalTabs
         student={student ?? null}
         userEmail={email}
         announcements={announcements ?? []}
@@ -211,7 +240,13 @@ export default async function PortalPage() {
         paymentHistory={paymentHistory}
         workshopDates={workshopDates ?? []}
         myWorkshopRegistrations={myWorkshopRegistrations ?? []}
-      />
+      />}
+
+      {student && studentPolicies.length > 0 && (
+        <div className="max-w-4xl mx-auto px-6 pb-10">
+          <PoliciesList policies={studentPolicies} />
+        </div>
+      )}
 
     </main>
   )

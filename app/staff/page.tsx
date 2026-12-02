@@ -300,11 +300,11 @@ export default async function StaffPage() {
                       )}
                       {c.status === 'expired' && (
                         <a
-                          href={`/api/courses/extend-redirect?enrollmentId=${c._id}`}
+                          href={`/portal/forms/extension/${c._id}`}
                           className="text-xs font-bold px-3 py-1.5 rounded-lg text-white"
                           style={{ backgroundColor: '#E67E22' }}
                         >
-                          Extend →
+                          Request extension →
                         </a>
                       )}
                     </div>

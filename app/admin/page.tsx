@@ -19,6 +19,7 @@ import {
   type ContestReferral,
 } from '@/lib/offices/leaderboard'
 import { getPolicyReport, isPolicyManager } from '@/lib/staff/policies'
+import { getPolicyAckReport } from '@/lib/studentForms/policies'
 
 const ADMIN_EMAILS = [
   'aiden@westerndentalacademy.com',
@@ -73,6 +74,24 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       submittedAt, status, assignedTo, staffNotes, hours, amount, sessionDetails, paymentRequestedAt, paidAt
     }`,
   )
+
+  // Student forms (extension / withdrawal) with live enrolment details, and
+  // the student policy acknowledgement report (WDA Hub → Student Forms tab)
+  const [studentForms, studentPolicyAcks] = await Promise.all([
+    client.fetch(
+      `*[_type == "studentFormRequest"] | order(submittedAt desc)[0...300]{
+        ...,
+        "files": files[]{ _key, fileId, filename, size },
+        "currentStatus": *[_type == "courseEnrollment" && !(_id in path("drafts.**")) && _id == ^.enrollmentId][0].status,
+        "currentExpiresAt": *[_type == "courseEnrollment" && !(_id in path("drafts.**")) && _id == ^.enrollmentId][0].accessExpiresAt,
+        "hasInstantExtension": defined(*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && _id == ^.enrollmentId][0].extensionStripeSessionId),
+        "extensionsApplied": *[_type == "studentFormRequest" && formType == "extension" && enrollmentId == ^.enrollmentId
+          && defined(extensionAppliedAt) && _id != ^._id] | order(extensionAppliedAt asc){ "formId": _id, decidedAt, approvedEndDate }
+      }`,
+    ),
+    getPolicyAckReport(),
+  ])
+  const currentUserName = [user?.firstName, user?.lastName].filter(Boolean).join(' ')
 
   const students = await client.fetch(
     `*[_type == "student" && !(_id in path("drafts.**"))] | order(applicationDate desc) {
@@ -389,6 +408,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         officeReferrals={officeReferrals}
         outreachRows={outreachRows}
         tutoringInquiries={tutoringInquiries}
+        studentForms={studentForms}
+        studentPolicyAcks={studentPolicyAcks}
+        currentUserName={currentUserName}
         policyReport={policyReport}
         initialTab={typeof tab === 'string' ? tab : undefined}
       />

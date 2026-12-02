@@ -22,6 +22,7 @@ import AdminOfficeReferrals, { type DentalOfficeEntry, type OfficeReferralEntry 
 import OutreachLeaderboard, { type OutreachLeaderboardRow } from '@/components/staff/OutreachLeaderboard'
 import AdminPolicies from '@/components/admin/AdminPolicies'
 import AdminTutoring, { type TutoringInquiryEntry } from '@/components/admin/AdminTutoring'
+import AdminStudentForms, { type PolicyAckReportEntry, type StudentFormEntry } from '@/components/admin/AdminStudentForms'
 import type { PolicyReport } from '@/lib/staff/policies'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -64,13 +65,16 @@ interface AdminTabsProps {
   officeReferrals: OfficeReferralEntry[]
   outreachRows: OutreachLeaderboardRow[]
   tutoringInquiries: TutoringInquiryEntry[]
+  studentForms: StudentFormEntry[]
+  studentPolicyAcks: PolicyAckReportEntry[]
+  currentUserName: string
   // Only passed to policy managers; null hides the Policies tab
   policyReport: { policies: PolicyReport[]; peopleOutstanding: number } | null
   // From /admin?tab=… so links can open straight on a tab
   initialTab?: string
 }
 
-type TabId = 'Overview' | 'Students' | 'Staff' | 'Professional Development' | 'Courses' | 'Tutoring' | 'Gift Certificates' | 'Revenue' | 'Marketing' | 'Policies' | 'IT'
+type TabId = 'Overview' | 'Students' | 'Staff' | 'Professional Development' | 'Courses' | 'Student Forms' | 'Tutoring' | 'Gift Certificates' | 'Revenue' | 'Marketing' | 'Policies' | 'IT'
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -110,6 +114,9 @@ export default function AdminTabs({
   officeReferrals,
   outreachRows,
   tutoringInquiries,
+  studentForms,
+  studentPolicyAcks,
+  currentUserName,
   policyReport,
   initialTab,
 }: AdminTabsProps) {
@@ -121,6 +128,7 @@ export default function AdminTabs({
     'Staff',
     'Professional Development',
     'Courses',
+    'Student Forms',
     'Tutoring',
     'Gift Certificates',
     ...(canViewFinancials ? ['Revenue' as TabId] : []),
@@ -130,7 +138,7 @@ export default function AdminTabs({
   ]
 
   const [activeTab, setActiveTab] = useState<TabId>(
-    () => tabs.find(t => t.toLowerCase() === initialTab?.toLowerCase()) ?? 'Overview',
+    () => (initialTab?.toLowerCase() === 'forms' ? 'Student Forms' : tabs.find(t => t.toLowerCase() === initialTab?.toLowerCase())) ?? 'Overview',
   )
 
   return (
@@ -267,6 +275,11 @@ export default function AdminTabs({
       {/* ── Courses ── */}
       {activeTab === 'Courses' && (
         <AdminCourseEnrollments entries={courseEnrollments} offerings={courseOfferings} />
+      )}
+
+      {/* ── Student Forms ── */}
+      {activeTab === 'Student Forms' && (
+        <AdminStudentForms initialEntries={studentForms} policyAcks={studentPolicyAcks} currentUserName={currentUserName} />
       )}
 
       {/* ── Tutoring ── */}

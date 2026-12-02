@@ -25,11 +25,12 @@ export async function POST(req: NextRequest) {
     _id: string
     courseName: string
     status: string
+    accessExpiresAt?: string
     student: { email: string; firstName: string }
     course: { _ref: string }
   } | null>(
     `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && _id == $id][0]{
-      _id, courseName, status,
+      _id, courseName, status, accessExpiresAt,
       student{ email, firstName },
       course{ _ref }
     }`,
@@ -38,6 +39,18 @@ export async function POST(req: NextRequest) {
 
   if (!enrollment) {
     return Response.json({ error: 'Enrollment not found.' }, { status: 404 })
+  }
+
+  // Instant paid extensions are only for courses that haven't expired yet.
+  // Once access has run out, learners send a Course Extension Request from
+  // the student portal instead, and staff review it.
+  const expired = enrollment.status === 'expired' || enrollment.status === 'suspended'
+    || (!!enrollment.accessExpiresAt && new Date(enrollment.accessExpiresAt) <= new Date())
+  if (expired) {
+    return Response.json(
+      { error: 'Your access to this course has expired. Please send a Course Extension Request from your student portal.', expired: true },
+      { status: 409 },
+    )
   }
 
   // Fetch course price + duration

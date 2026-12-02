@@ -3,6 +3,7 @@
 import { createClient } from '@sanity/client'
 import { reactivateUserEnrollment } from '@/lib/moodle'
 import type { CheckoutSession } from '@/lib/payments/checkout'
+import { fulfilExtensionFee } from '@/lib/studentForms/server'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -16,6 +17,10 @@ export async function fulfilCourseExtension(session: CheckoutSession): Promise<{
   if (!session.paid) return null
 
   const m = session.metadata ?? {}
+
+  // Fee for an extension approved through the Course Extension Request form
+  if (m.studentFormId) return fulfilExtensionFee(m.studentFormId, session.id)
+
   const enrollmentId       = m.enrollmentId       ?? ''
   const accessDurationDays = parseInt(m.accessDurationDays ?? '365', 10)
   const courseName         = m.courseName         ?? 'your course'

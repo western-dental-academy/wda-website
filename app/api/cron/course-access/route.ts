@@ -89,12 +89,13 @@ export async function GET(req: NextRequest) {
     <p style="color:#0D3B6E;font-size:15px;margin:0 0 16px;">Hi ${enrollment.studentFirstName ?? 'there'},</p>
     <p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">
       Your access to <strong>${enrollment.courseName ?? 'your course'}</strong> has expired.
-      If you would like to continue your studies, you can purchase an extension below.
+      If you need more time, you can send a Course Extension Request from your student portal.
+      Sign in (or create your account) with this email address, then choose <strong>Request extension</strong> on your course.
     </p>
     <div style="text-align:center;margin:24px 0;">
-      <a href="https://westerndentalacademy.com/professional-development"
+      <a href="https://westerndentalacademy.com/portal"
          style="display:inline-block;background-color:#E67E22;color:#ffffff;padding:12px 24px;border-radius:6px;font-size:14px;font-weight:bold;text-decoration:none;">
-        View Courses
+        Open My Student Portal
       </a>
     </div>
   </div>
@@ -121,7 +122,7 @@ export async function GET(req: NextRequest) {
               If you need more time, you can extend your access for an additional 3 weeks for just <strong>$${enrollment.extensionPrice}</strong>.
              </p>
              <div style="text-align:center;margin:0 0 24px;">
-               <a href="https://westerndentalacademy.com/courses/extend?enrollmentId=${enrollment._id}"
+               <a href="https://westerndentalacademy.com/api/courses/extend-redirect?enrollmentId=${enrollment._id}"
                   style="display:inline-block;background-color:#E67E22;color:#ffffff;padding:12px 24px;border-radius:6px;font-size:14px;font-weight:bold;text-decoration:none;">
                  Extend My Access →
                </a>

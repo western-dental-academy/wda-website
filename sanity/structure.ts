@@ -189,6 +189,35 @@ export const structure: StructureResolver = (S) =>
             ])
         ),
 
+      S.listItem()
+        .title('Student Forms & Policies')
+        .child(
+          S.list()
+            .title('Student Forms & Policies')
+            .items([
+              S.listItem()
+                .title('Student Forms (Extension / Withdrawal)')
+                .schemaType('studentFormRequest')
+                .child(
+                  S.documentTypeList('studentFormRequest')
+                    .title('Student Forms')
+                    .defaultOrdering([{ field: 'submittedAt', direction: 'desc' }])
+                ),
+              S.listItem()
+                .title('Student Policies')
+                .schemaType('studentPolicy')
+                .child(S.documentTypeList('studentPolicy').title('Student Policies')),
+              S.listItem()
+                .title('Student Policy Acknowledgements')
+                .schemaType('studentPolicyAck')
+                .child(
+                  S.documentTypeList('studentPolicyAck')
+                    .title('Student Policy Acknowledgements')
+                    .defaultOrdering([{ field: 'acknowledgedAt', direction: 'desc' }])
+                ),
+            ])
+        ),
+
       S.divider(),
 
       S.listItem()

@@ -21,7 +21,11 @@ export async function GET() {
   const timer = setTimeout(() => controller.abort(), 10_000)
 
   try {
-    const res = await fetch(url, { signal: controller.signal })
+    const token = process.env.SANITY_API_TOKEN
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    })
     clearTimeout(timer)
     const ms = Math.round(performance.now() - t0)
     if (!res.ok) return Response.json({ ok: false, ms, detail: `HTTP ${res.status}` })

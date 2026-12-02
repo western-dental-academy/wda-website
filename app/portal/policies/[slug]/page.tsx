@@ -4,8 +4,8 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { PortableText, type PortableTextComponents } from '@portabletext/react'
 import PolicyAckButton from '@/components/portal/PolicyAckButton'
-import { verifiedEmails, getLearnerCourses } from '@/lib/studentForms/server'
-import { DEFAULT_ACK_TEXT, getStudentPolicyBySlug, policiesForLearner } from '@/lib/studentForms/policies'
+import { verifiedEmails, getLearnerCourses, learnerGroups, FORMS_ADMIN_EMAILS } from '@/lib/studentForms/server'
+import { DEFAULT_ACK_TEXT, getStudentPolicyBySlug, policiesForLearner, policyApplies } from '@/lib/studentForms/policies'
 import { fmtDay } from '@/lib/studentForms/shared'
 import { formsClient } from '@/lib/studentForms/server'
 
@@ -36,8 +36,9 @@ export default async function StudentPolicyPage({ params }: { params: Promise<{ 
 
   const user = await currentUser()
   const emails = verifiedEmails(user)
+  const isStaff = emails.some(e => FORMS_ADMIN_EMAILS.includes(e))
   let status: { acknowledgedAt?: string; dueAt?: string; overdue?: boolean } = {}
-  if (policy.requiresAcknowledgement) {
+  if (policy.requiresAcknowledgement || policy.appliesTo !== 'all') {
     const [courses, student] = await Promise.all([
       getLearnerCourses(emails),
       formsClient.fetch<{ registeredAt?: string } | null>(
@@ -45,8 +46,13 @@ export default async function StudentPolicyPage({ params }: { params: Promise<{ 
         { emails },
       ),
     ])
-    const registeredAt = [student?.registeredAt, ...courses.map(c => c.enrolledAt)].filter((d): d is string => !!d).sort()[0]
-    status = (await policiesForLearner(emails, registeredAt)).find(p => p._id === policy._id) ?? {}
+    // Policies for one group (e.g. Professional Development) are only for those learners; staff can see all
+    const groups = learnerGroups(courses)
+    if (!isStaff && !policyApplies(policy, groups)) notFound()
+    if (policy.requiresAcknowledgement) {
+      const registeredAt = [student?.registeredAt, ...courses.map(c => c.enrolledAt)].filter((d): d is string => !!d).sort()[0]
+      status = (await policiesForLearner(emails, registeredAt, groups)).find(p => p._id === policy._id) ?? {}
+    }
   }
 
   return (

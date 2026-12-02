@@ -15,6 +15,18 @@ export default defineType({
       name: 'active', title: 'Active', type: 'boolean', initialValue: false,
       description: 'Only active policies are shown in the student portal. Leave off while drafting.',
     }),
+    defineField({
+      name: 'appliesTo', title: 'Applies To', type: 'string', initialValue: 'all',
+      options: {
+        list: [
+          { title: 'All learners', value: 'all' },
+          { title: 'Professional Development learners', value: 'pd' },
+          { title: 'Certificate learners', value: 'certificate' },
+        ],
+        layout: 'radio',
+      },
+      description: 'Learners only see the policies that match the courses they are registered in.',
+    }),
     defineField({ name: 'order', title: 'Order', type: 'number', description: 'Lower numbers are listed first.' }),
     defineField({ name: 'summary', title: 'Summary', type: 'text', rows: 2, description: 'One or two sentences shown in the policy list.' }),
     defineField({
@@ -46,10 +58,13 @@ export default defineType({
   ],
   orderings: [{ title: 'Order', name: 'order', by: [{ field: 'order', direction: 'asc' }, { field: 'title', direction: 'asc' }] }],
   preview: {
-    select: { title: 'title', active: 'active', ack: 'requiresAcknowledgement', version: 'version' },
-    prepare: ({ title, active, ack, version }) => ({
+    select: { title: 'title', active: 'active', ack: 'requiresAcknowledgement', version: 'version', appliesTo: 'appliesTo' },
+    prepare: ({ title, active, ack, version, appliesTo }) => ({
       title,
-      subtitle: [active ? 'Active' : 'Off', ack ? `Acknowledgement required (v${version ?? '1.0'})` : ''].filter(Boolean).join(' · '),
+      subtitle: [
+        active ? 'Active' : 'Off',
+        appliesTo === 'pd' ? 'Professional Development' : appliesTo === 'certificate' ? 'Certificate' : 'All learners',
+        ack ? `Acknowledgement required (v${version ?? '1.0'})` : ''].filter(Boolean).join(' · '),
     }),
   },
 })

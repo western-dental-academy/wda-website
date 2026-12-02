@@ -7,7 +7,7 @@ import { stripe } from '@/lib/stripe/client'
 import PortalTabs from '@/components/PortalTabs'
 import type { SerializedCharge, SerializedWorkshopDate, SerializedWorkshopRegistration } from '@/components/PortalTabs'
 import { FormsHelp, MyCourses, PoliciesList, PolicyNotice, type PortalFormSummary } from '@/components/portal/StudentCoursesAndPolicies'
-import { getFormsForEnrollments, getLearnerCourses, verifiedEmails } from '@/lib/studentForms/server'
+import { getFormsForEnrollments, getLearnerCourses, learnerGroups, verifiedEmails } from '@/lib/studentForms/server'
 import { policiesForLearner } from '@/lib/studentForms/policies'
 
 const client = createClient({
@@ -67,6 +67,7 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
           [student?.acceptedDate, student?.applicationDate, ...pdCourses.map(c => c.enrolledAt)]
             .filter((d): d is string => !!d)
             .sort()[0],
+          learnerGroups(pdCourses),
         )
       : Promise.resolve([]),
   ])
@@ -216,7 +217,9 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
       {(pdCourses.length > 0 || (!student && studentPolicies.length > 0)) && (
         <div className={`max-w-4xl mx-auto px-6 ${student ? 'pt-8' : 'py-10'} flex flex-col gap-6`}>
           <MyCourses courses={pdCourses} forms={pdForms} extensionNotice={extension === 'expired'} />
-          {pdCourses.length > 0 && <FormsHelp />}
+          {pdCourses.length > 0 && (
+            <FormsHelp hasPd={pdCourses.some(c => !c.isCertificate)} hasCertificate={pdCourses.some(c => c.isCertificate)} />
+          )}
           {!student && <PoliciesList policies={studentPolicies} />}
         </div>
       )}

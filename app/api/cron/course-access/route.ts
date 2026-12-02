@@ -33,6 +33,8 @@ interface Enrollment {
   // Course enrolment inside a certificate bundle: the bundle's own enrolment
   // sends the reminder and expiry emails, so these stay quiet
   isBundleCourse?: boolean
+  // A certificate bundle: the PD extension offer doesn't apply
+  isCertificate?: boolean
 }
 
 export async function GET(req: NextRequest) {
@@ -54,7 +56,8 @@ export async function GET(req: NextRequest) {
       "studentFirstName": student.firstName,
       "coursePrice": course->price,
       "accessDurationDays": course->accessDurationDays,
-      "isBundleCourse": defined(parentEnrollment)
+      "isBundleCourse": defined(parentEnrollment),
+      "isCertificate": count(coalesce(course->includedCourses, [])) > 0
     }`
   )
 
@@ -92,8 +95,10 @@ export async function GET(req: NextRequest) {
     <p style="color:#0D3B6E;font-size:15px;margin:0 0 16px;">Hi ${enrollment.studentFirstName ?? 'there'},</p>
     <p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">
       Your access to <strong>${enrollment.courseName ?? 'your course'}</strong> has expired.
-      If you need more time, you can send a Course Extension Request from your student portal.
-      Sign in (or create your account) with this email address, then choose <strong>Request extension</strong> on your course.
+      ${enrollment.isCertificate
+        ? `If you need more time, please contact us at 587-269-1644 or info@westerndentalacademy.com.`
+        : `If you need more time, you can send a Course Extension Request from your student portal.
+      Sign in (or create your account) with this email address, then choose <strong>Request extension</strong> on your course.`}
     </p>
     <div style="text-align:center;margin:24px 0;">
       <a href="https://westerndentalacademy.com/portal"
@@ -122,7 +127,7 @@ export async function GET(req: NextRequest) {
         const daysLeft = Math.round((expiresAt.getTime() - now.getTime()) / (24 * 60 * 60 * 1000))
         const extFee  = extensionFee(enrollment.coursePrice)
         const extDays = extensionDaysFor(enrollment.accessDurationDays)
-        const extensionPriceLine = extFee > 0
+        const extensionPriceLine = extFee > 0 && !enrollment.isCertificate
           ? `<p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">
               If you need more time, you can extend your access for an additional ${extDays} days for <strong>${fmtMoney(extFee)}</strong> (15% of the course cost).
              </p>

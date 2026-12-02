@@ -82,6 +82,9 @@ export interface LearnerCourse {
   accessDurationDays?: number
   extensionPrice?: number
   hasInstantExtension?: boolean
+  // A certificate (bundle of subjects) rather than a single Professional
+  // Development course. The extension and withdrawal forms are PD only for now.
+  isCertificate?: boolean
   children: Array<{ _id: string; courseName: string; status: string; accessExpiresAt?: string; completedAt?: string }>
 }
 
@@ -92,6 +95,7 @@ const COURSE_FIELDS = `
   "coursePrice": course->price, "accessDurationDays": course->accessDurationDays,
   "extensionPrice": course->extensionPrice,
   "hasInstantExtension": defined(extensionStripeSessionId),
+  "isCertificate": count(coalesce(course->includedCourses, [])) > 0,
   "children": *[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id] | order(courseName asc){
     _id, courseName, status, accessExpiresAt, completedAt
   }
@@ -221,7 +225,16 @@ export async function extensionHistory(enrollmentId: string) {
 }
 
 // Why a learner can't open a form for this course right now, or null
+// Which kinds of course the learner is registered in (decides which policies they see)
+export function learnerGroups(courses: Array<Pick<LearnerCourse, 'isCertificate'>>): { pd: boolean; certificate: boolean } {
+  return { pd: courses.some(c => !c.isCertificate), certificate: courses.some(c => !!c.isCertificate) }
+}
+
+export const CERTIFICATE_FORMS_MESSAGE =
+  `These forms are for Professional Development courses. For an extension or withdrawal from your certificate, please contact us at ${PHONE} or info@westerndentalacademy.com.`
+
 export async function formBlocker(course: LearnerCourse, type: StudentFormType): Promise<string | null> {
+  if (course.isCertificate) return CERTIFICATE_FORMS_MESSAGE
   const open = await formsClient.fetch<number>(
     `count(*[_type == "studentFormRequest" && enrollmentId == $id && formType == $type && status in $open])`,
     { id: course._id, type, open: OPEN_STATUSES },

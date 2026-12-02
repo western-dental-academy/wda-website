@@ -156,7 +156,13 @@ export function MyCourses({
                     Open in Moodle →
                   </a>
                 )}
-                {!done && !openExt && (
+                {!done && c.isCertificate && (
+                  <p className="text-xs w-full" style={{ color: 'rgba(43,48,58,0.65)' }}>
+                    Need more time or want to withdraw? Contact us at 587-269-1644 or{' '}
+                    <a href="mailto:info@westerndentalacademy.com" className="underline">info@westerndentalacademy.com</a>.
+                  </p>
+                )}
+                {!done && !c.isCertificate && !openExt && (
                   <Link
                     href={`/portal/forms/extension/${c._id}`}
                     className="text-xs font-bold px-3 py-2 rounded-lg text-white"
@@ -165,7 +171,7 @@ export function MyCourses({
                     Request extension
                   </Link>
                 )}
-                {!done && !expired && !openExt && extensionFee(c.coursePrice) > 0 ? (
+                {!done && !c.isCertificate && !expired && !openExt && extensionFee(c.coursePrice) > 0 ? (
                   <a
                     href={`/api/courses/extend-redirect?enrollmentId=${c._id}`}
                     className="text-xs font-bold px-3 py-2 rounded-lg"
@@ -174,7 +180,7 @@ export function MyCourses({
                     Buy {extensionDaysFor(c.accessDurationDays)} more days now ({fmtMoney(extensionFee(c.coursePrice))})
                   </a>
                 ) : null}
-                {!done && !openWd && (
+                {!done && !c.isCertificate && !openWd && (
                   <Link
                     href={`/portal/forms/withdrawal/${c._id}`}
                     className="text-xs font-semibold px-3 py-2 rounded-lg"
@@ -221,15 +227,22 @@ export function PoliciesList({ policies }: { policies: PolicyWithStatus[] }) {
   )
 }
 
-export function FormsHelp() {
+export function FormsHelp({ hasPd = true, hasCertificate = false }: { hasPd?: boolean; hasCertificate?: boolean }) {
   return (
     <div className={CARD} style={{ border: CARD_BORDER }}>
       <h2 className={`${H2} mb-1`} style={montserrat}>Forms</h2>
+      {hasCertificate && (
+        <p className="text-sm mb-2" style={{ color: 'rgba(43,48,58,0.65)' }}>
+          For an extension or withdrawal from a certificate, please contact us at 587-269-1644 or info@westerndentalacademy.com.
+        </p>
+      )}
+      {hasPd && (
       <p className="text-sm" style={{ color: 'rgba(43,48,58,0.65)' }}>
-        To ask for more time or to withdraw, use the <strong>Request extension</strong> or <strong>Withdraw from course</strong> button on the course above.
+        <strong>Professional Development courses:</strong> to ask for more time or to withdraw, use the <strong>Request extension</strong> or <strong>Withdraw from course</strong> button on the course above.
         Extensions are 30 days for courses of three months or less, and 60 days for longer courses, with a maximum of two per course.
         The extension fee is 15% of the course cost. While your course is still active you can buy an extension straight away; once it has expired, send a request and our team will review it.
       </p>
+      )}
     </div>
   )
 }

@@ -1,6 +1,16 @@
 // Student policies in the portal, and the "acknowledge within N days" sign-off.
 import { formsClient } from './server'
 
+// Who a policy is for. Learners only see "all" policies plus the ones that
+// match the kind of course they're registered in.
+export type PolicyAudience = 'all' | 'pd' | 'certificate'
+export interface LearnerGroups { pd: boolean; certificate: boolean }
+
+export function policyApplies(p: { appliesTo?: PolicyAudience }, groups: LearnerGroups): boolean {
+  const a = p.appliesTo ?? 'all'
+  return a === 'all' || groups[a]
+}
+
 export interface StudentPolicy {
   _id: string
   title: string
@@ -13,6 +23,7 @@ export interface StudentPolicy {
   acknowledgementText?: string
   dueDays?: number
   version?: string
+  appliesTo: PolicyAudience
   _createdAt: string
 }
 
@@ -25,7 +36,7 @@ export interface PolicyWithStatus extends StudentPolicy {
 export const DEFAULT_ACK_TEXT = "I acknowledge and agree to WDA's academic integrity policies"
 
 const POLICY_FIELDS = `_id, title, "slug": slug.current, summary, body, "pdfUrl": pdf.asset->url, effectiveDate,
-  requiresAcknowledgement, acknowledgementText, dueDays, version, _createdAt`
+  requiresAcknowledgement, acknowledgementText, dueDays, version, "appliesTo": coalesce(appliesTo, "all"), _createdAt`
 
 export async function getActiveStudentPolicies(): Promise<StudentPolicy[]> {
   return formsClient.fetch<StudentPolicy[]>(
@@ -57,8 +68,12 @@ export function ackDueAt(policy: StudentPolicy, registeredAt: string | null | un
 }
 
 // Policies with this learner's acknowledgement status
-export async function policiesForLearner(emails: string[], registeredAt: string | null | undefined): Promise<PolicyWithStatus[]> {
-  const policies = await getActiveStudentPolicies()
+export async function policiesForLearner(
+  emails: string[],
+  registeredAt: string | null | undefined,
+  groups: LearnerGroups,
+): Promise<PolicyWithStatus[]> {
+  const policies = (await getActiveStudentPolicies()).filter(p => policyApplies(p, groups))
   if (!emails.length) return policies
   const acks = await formsClient.fetch<Array<{ policyId: string; policyVersion: string; acknowledgedAt: string }>>(
     `*[_type == "studentPolicyAck" && lower(email) in $emails]{ policyId, policyVersion, acknowledgedAt }`,
@@ -100,10 +115,11 @@ export async function getPolicyAckReport(): Promise<PolicyAckReport[]> {
   if (!policies.length) return []
 
   const [enrolments, students, acks] = await Promise.all([
-    formsClient.fetch<Array<{ email: string; name: string; enrolledAt?: string }>>(
+    formsClient.fetch<Array<{ email: string; name: string; enrolledAt?: string; isCertificate?: boolean }>>(
       `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && !defined(parentEnrollment)
          && status in ["active", "extended", "locked", "expired"] && defined(student.email)]{
-        "email": lower(student.email), "name": student.firstName + " " + student.lastName, enrolledAt
+        "email": lower(student.email), "name": student.firstName + " " + student.lastName, enrolledAt,
+        "isCertificate": count(coalesce(course->includedCourses, [])) > 0
       }`,
     ),
     formsClient.fetch<Array<{ email: string; name: string; enrolledAt?: string }>>(
@@ -117,23 +133,30 @@ export async function getPolicyAckReport(): Promise<PolicyAckReport[]> {
   ])
 
   // One row per learner, using their earliest registration
-  const learners = new Map<string, { email: string; name: string; registeredAt?: string }>()
-  for (const r of [...enrolments, ...students]) {
+  const learners = new Map<string, { email: string; name: string; registeredAt?: string; groups: LearnerGroups }>()
+  const rowsIn: Array<{ email: string; name: string; enrolledAt?: string; group?: keyof LearnerGroups }> = [
+    ...enrolments.map(r => ({ ...r, group: (r.isCertificate ? 'certificate' : 'pd') as keyof LearnerGroups })),
+    ...students,
+  ]
+  for (const r of rowsIn) {
     if (!r.email) continue
     const prev = learners.get(r.email)
-    if (!prev || (r.enrolledAt && (!prev.registeredAt || r.enrolledAt < prev.registeredAt))) {
-      learners.set(r.email, { email: r.email, name: r.name?.trim() || r.email, registeredAt: r.enrolledAt ?? prev?.registeredAt })
-    }
+    const groups = { ...(prev?.groups ?? { pd: false, certificate: false }) }
+    if (r.group) groups[r.group] = true
+    const earlier = !prev || (r.enrolledAt && (!prev.registeredAt || r.enrolledAt < prev.registeredAt))
+    learners.set(r.email, earlier
+      ? { email: r.email, name: r.name?.trim() || r.email, registeredAt: r.enrolledAt ?? prev?.registeredAt, groups }
+      : { ...prev!, groups })
   }
 
   const now = Date.now()
   return policies.map(p => {
     const version = p.version ?? '1.0'
-    const rows: PolicyAckReportRow[] = [...learners.values()].map(l => {
-      const ack = acks.find(a => a.policyId === p._id && a.policyVersion === version && a.email === l.email)
-      const dueAt = ackDueAt(p, l.registeredAt)
+    const rows: PolicyAckReportRow[] = [...learners.values()].filter(l => policyApplies(p, l.groups)).map(({ email, name, registeredAt }) => {
+      const ack = acks.find(a => a.policyId === p._id && a.policyVersion === version && a.email === email)
+      const dueAt = ackDueAt(p, registeredAt)
       return {
-        ...l,
+        email, name, registeredAt,
         acknowledgedAt: ack?.acknowledgedAt,
         dueAt,
         overdue: !ack && new Date(dueAt).getTime() < now,

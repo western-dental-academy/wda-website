@@ -55,13 +55,24 @@ export async function POST(req: NextRequest) {
   }
 
   // Fetch course price + duration
-  const course = await client.fetch<{ price: number; accessDurationDays: number } | null>(
-    `*[_type == "onlineCourse" && !(_id in path("drafts.**")) && _id == $id][0]{ price, accessDurationDays }`,
+  const course = await client.fetch<{ price: number; accessDurationDays: number; isCertificate?: boolean } | null>(
+    `*[_type == "onlineCourse" && !(_id in path("drafts.**")) && _id == $id][0]{
+      price, accessDurationDays, "isCertificate": count(coalesce(includedCourses, [])) > 0
+    }`,
     { id: enrollment.course._ref }
   )
 
   if (!course) {
     return Response.json({ error: 'Course not found.' }, { status: 404 })
+  }
+
+  // The extension terms are for Professional Development courses. Certificate
+  // learners contact the office until the certificate policy is written.
+  if (course.isCertificate) {
+    return Response.json(
+      { error: 'Please contact us at 587-269-1644 or info@westerndentalacademy.com to extend your certificate.' },
+      { status: 409 },
+    )
   }
 
   // Same terms as the Course Extension Request: 15% of the course cost for

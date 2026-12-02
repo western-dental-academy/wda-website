@@ -1,9 +1,8 @@
 // Course access extension fulfilment. Shared by /courses/extend/success and
 // the payment webhooks. Safe to call more than once.
 import { createClient } from '@sanity/client'
-import { reactivateUserEnrollment } from '@/lib/moodle'
 import type { CheckoutSession } from '@/lib/payments/checkout'
-import { fulfilExtensionFee } from '@/lib/studentForms/server'
+import { applyExtension, fulfilExtensionFee } from '@/lib/studentForms/server'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -44,27 +43,10 @@ export async function fulfilCourseExtension(session: CheckoutSession): Promise<{
   if (existing?.extensionStripeSessionId === session.id && existing.accessExpiresAt) {
     newExpiresAt = existing.accessExpiresAt
   } else {
-    const base = existing?.accessExpiresAt && new Date(existing.accessExpiresAt) > new Date()
-      ? new Date(existing.accessExpiresAt)
-      : new Date()
-
-    const expiry = new Date(base.getTime() + accessDurationDays * 24 * 60 * 60 * 1000)
-    newExpiresAt = expiry.toISOString()
-
-    // Reactivate in Moodle if needed
-    try {
-      if (existing?.moodleUserId && existing.moodleCourseId) {
-        await reactivateUserEnrollment(existing.moodleUserId, existing.moodleCourseId, expiry)
-      }
-    } catch (err) {
-      console.error('Moodle reactivation error:', err)
-    }
-
-    await client.patch(enrollmentId).set({
-      status:                    'active',
-      accessExpiresAt:           newExpiresAt,
-      extensionStripeSessionId:  session.id,
-    }).commit()
+    // Extends the enrolment (and every unfinished subject of a certificate
+    // bundle) in Sanity and Moodle
+    newExpiresAt = await applyExtension(enrollmentId, accessDurationDays)
+    await client.patch(enrollmentId).set({ extensionStripeSessionId: session.id }).commit()
   }
 
   return { newExpiresAt, courseName }

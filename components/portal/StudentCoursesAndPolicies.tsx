@@ -7,6 +7,8 @@ import {
   FORM_TITLES,
   OPEN_STATUSES as OPEN,
   STATUS_LABELS,
+  extensionDaysFor,
+  extensionFee,
   fmtDay,
   fmtMoney,
   type StudentFormStatus,
@@ -163,13 +165,13 @@ export function MyCourses({
                     Request extension
                   </Link>
                 )}
-                {!done && !expired && c.extensionPrice ? (
+                {!done && !expired && !openExt && extensionFee(c.coursePrice) > 0 ? (
                   <a
                     href={`/api/courses/extend-redirect?enrollmentId=${c._id}`}
                     className="text-xs font-bold px-3 py-2 rounded-lg"
                     style={{ color: '#E67E22', border: '1.5px solid #E67E22' }}
                   >
-                    Buy more time now
+                    Buy {extensionDaysFor(c.accessDurationDays)} more days now ({fmtMoney(extensionFee(c.coursePrice))})
                   </a>
                 ) : null}
                 {!done && !openWd && (
@@ -226,7 +228,7 @@ export function FormsHelp() {
       <p className="text-sm" style={{ color: 'rgba(43,48,58,0.65)' }}>
         To ask for more time or to withdraw, use the <strong>Request extension</strong> or <strong>Withdraw from course</strong> button on the course above.
         Extensions are 30 days for courses of three months or less, and 60 days for longer courses, with a maximum of two per course.
-        An extension fee of 15% of the course cost may apply.
+        The extension fee is 15% of the course cost. While your course is still active you can buy an extension straight away; once it has expired, send a request and our team will review it.
       </p>
     </div>
   )

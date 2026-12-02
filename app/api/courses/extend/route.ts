@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createClient } from '@sanity/client'
 import { createCheckout } from '@/lib/payments/checkout'
+import { extensionDaysFor, extensionFee, fmtMoney } from '@/lib/studentForms/shared'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -63,6 +64,14 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: 'Course not found.' }, { status: 404 })
   }
 
+  // Same terms as the Course Extension Request: 15% of the course cost for
+  // 30 days (courses of three months or less) or 60 days (longer courses)
+  const fee  = extensionFee(course.price)
+  const days = extensionDaysFor(course.accessDurationDays)
+  if (fee <= 0) {
+    return Response.json({ error: 'This course cannot be extended online. Please contact us.' }, { status: 409 })
+  }
+
   const origin = req.headers.get('origin') ?? 'https://westerndentalacademy.com'
 
   const session = await createCheckout({
@@ -70,20 +79,20 @@ export async function POST(req: NextRequest) {
     lineItems: [
       {
         name: `${enrollment.courseName} — Access Extension`,
-        description: `${course.accessDurationDays ?? 365} additional days of access`,
-        amountCents: Math.round(course.price * 100),
+        description: `${days} additional days of access (15% of the course cost, ${fmtMoney(fee)})`,
+        amountCents: Math.round(fee * 100),
       },
     ],
     customer: { firstName: enrollment.student.firstName },
     metadata: {
       type:                'course_extension',
       enrollmentId:        enrollment._id,
-      accessDurationDays:  String(course.accessDurationDays ?? 365),
+      accessDurationDays:  String(days),
       courseName:          enrollment.courseName,
     },
     customerEmail: enrollment.student.email,
     successUrl: `${origin}/courses/extend/success?session_id={SESSION}`,
-    cancelUrl:  `${origin}/staff`,
+    cancelUrl:  `${origin}/portal`,
   })
 
   return Response.json({ url: session.url })

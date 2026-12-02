@@ -1,3 +1,4 @@
+import { extensionDaysFor, extensionFee, fmtMoney } from '@/lib/studentForms/shared'
 import { NextRequest } from 'next/server'
 import { createClient } from '@sanity/client'
 import { Resend } from 'resend'
@@ -27,7 +28,8 @@ interface Enrollment {
   studentFirstName?: string
   lastReminderSentAt?: string
   midpointReminderSentAt?: string
-  extensionPrice?: number
+  coursePrice?: number
+  accessDurationDays?: number
   // Course enrolment inside a certificate bundle: the bundle's own enrolment
   // sends the reminder and expiry emails, so these stay quiet
   isBundleCourse?: boolean
@@ -50,7 +52,8 @@ export async function GET(req: NextRequest) {
       "courseName": courseName,
       "studentEmail": student.email,
       "studentFirstName": student.firstName,
-      "extensionPrice": course->extensionPrice,
+      "coursePrice": course->price,
+      "accessDurationDays": course->accessDurationDays,
       "isBundleCourse": defined(parentEnrollment)
     }`
   )
@@ -117,9 +120,11 @@ export async function GET(req: NextRequest) {
           weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Regina',
         })
         const daysLeft = Math.round((expiresAt.getTime() - now.getTime()) / (24 * 60 * 60 * 1000))
-        const extensionPriceLine = enrollment.extensionPrice
+        const extFee  = extensionFee(enrollment.coursePrice)
+        const extDays = extensionDaysFor(enrollment.accessDurationDays)
+        const extensionPriceLine = extFee > 0
           ? `<p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">
-              If you need more time, you can extend your access for an additional 3 weeks for just <strong>$${enrollment.extensionPrice}</strong>.
+              If you need more time, you can extend your access for an additional ${extDays} days for <strong>${fmtMoney(extFee)}</strong> (15% of the course cost).
              </p>
              <div style="text-align:center;margin:0 0 24px;">
                <a href="https://westerndentalacademy.com/api/courses/extend-redirect?enrollmentId=${enrollment._id}"

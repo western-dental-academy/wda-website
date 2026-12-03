@@ -3,6 +3,7 @@ import { createClient } from '@sanity/client'
 import { createCheckout } from '@/lib/payments/checkout'
 import { cleanReferrerEmail } from '@/lib/referrals'
 import { referralDiscountCents } from '@/lib/giftCertificates'
+import { fulfilCourseCheckout } from '@/lib/courses/fulfil'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -59,21 +60,32 @@ export async function POST(req: NextRequest) {
 
   const priceCents = Math.round(course.price * 100)
 
-  // Referral code (% off). Dollar gift certificates are for events only.
+  // Redeem code: a referral code (% off, single use) or a dollar gift certificate
+  // (its balance comes off the price; any leftover stays on the certificate).
   let referral: { _id: string; code: string; percentOff: number } | null = null
+  let gift: { _id: string; code: string; balanceCents: number } | null = null
   if (giftCode?.trim()) {
     const code = giftCode.trim().toUpperCase()
-    const cert = await client.fetch<{ _id: string; status: string; expiresAt: string; percentOff?: number } | null>(
-      `*[_type == "giftCertificate" && !(_id in path("drafts.**")) && code == $code][0]{ _id, status, expiresAt, percentOff }`,
+    const cert = await client.fetch<{ _id: string; status: string; amount: number; remainingBalance?: number; expiresAt: string; percentOff?: number } | null>(
+      `*[_type == "giftCertificate" && !(_id in path("drafts.**")) && code == $code][0]{ _id, status, amount, remainingBalance, expiresAt, percentOff }`,
       { code }
     )
     if (!cert) return Response.json({ error: 'Code not found. Please check the code and try again.' }, { status: 400 })
-    if (!cert.percentOff) return Response.json({ error: 'Gift certificates can be used for events only. Referral codes work for online courses.' }, { status: 400 })
-    if (cert.status !== 'active') return Response.json({ error: 'This referral code has already been used.' }, { status: 400 })
-    if (new Date(cert.expiresAt) < new Date()) return Response.json({ error: 'This referral code has expired.' }, { status: 400 })
-    referral = { _id: cert._id, code, percentOff: cert.percentOff }
+    if (new Date(cert.expiresAt) < new Date() || cert.status === 'expired') return Response.json({ error: 'This code has expired.' }, { status: 400 })
+    if (cert.percentOff) {
+      if (cert.status !== 'active') return Response.json({ error: 'This referral code has already been used.' }, { status: 400 })
+      referral = { _id: cert._id, code, percentOff: cert.percentOff }
+    } else {
+      if (cert.status === 'redeemed') return Response.json({ error: 'This gift certificate has already been redeemed.' }, { status: 400 })
+      if (cert.status !== 'active' && cert.status !== 'admin') return Response.json({ error: 'This gift certificate is not valid.' }, { status: 400 })
+      const balanceCents = Math.round((cert.remainingBalance ?? cert.amount) * 100)
+      if (balanceCents <= 0) return Response.json({ error: 'This gift certificate has no remaining balance.' }, { status: 400 })
+      gift = { _id: cert._id, code, balanceCents }
+    }
   }
-  const discountCents = referral ? referralDiscountCents(priceCents, referral.percentOff) : 0
+  const discountCents = referral
+    ? referralDiscountCents(priceCents, referral.percentOff)
+    : gift ? Math.min(gift.balanceCents, priceCents) : 0
 
   // Only keep an office id that exists (picked from the outreach office list)
   const validOfficeId = officeId
@@ -107,30 +119,52 @@ export async function POST(req: NextRequest) {
 
   const origin = req.headers.get('origin') ?? 'https://westerndentalacademy.com'
 
+  const metadata: Record<string, string> = {
+    enrollmentId:       enrollment._id,
+    courseId:           course._id,
+    courseName:         course.title,
+    moodleCourseId:     String(course.moodleCourseId),
+    accessDurationDays: String(course.accessDurationDays ?? 365),
+    courseHours:        String(course.hours ?? 0),
+    studentEmail:       email.trim().toLowerCase(),
+    studentFirstName:   firstName.trim(),
+    studentLastName:    lastName.trim(),
+    studentPhone:       phone?.trim() || '',
+    ...(referral ? { referralCertId: referral._id, referralDiscountDollars: String(discountCents / 100) } : {}),
+    ...(gift ? {
+      giftCertId: gift._id,
+      giftDiscountDollars: String(discountCents / 100),
+      giftNewRemainingBalance: String(Math.max(0, gift.balanceCents - discountCents) / 100),
+    } : {}),
+  }
+
+  // Gift certificate covers the whole price: enrol now, no card payment
+  if (gift && discountCents >= priceCents) {
+    await fulfilCourseCheckout({
+      id: `gift-${enrollment._id}`,
+      provider: 'clover',
+      paid: true,
+      flow: 'course',
+      metadata,
+      amountTotalCents: 0,
+      customerEmail: email.trim().toLowerCase(),
+    })
+    return Response.json({ free: true, successUrl: `${origin}/courses/success?enrollment=${enrollment._id}` })
+  }
+
   const session = await createCheckout({
     flow: 'course',
     lineItems: [
       {
         name: course.title,
         description: `${course.isBundle ? 'Online certificate' : 'Online refresher course'} — ${course.accessDurationDays ?? 365} days access`
-          + (referral ? ` (referral code ${referral.code}: ${referral.percentOff}% off)` : ''),
+          + (referral ? ` (referral code ${referral.code}: ${referral.percentOff}% off)` : '')
+          + (gift ? ` (gift certificate ${gift.code}: -$${discountCents / 100} CAD)` : ''),
         amountCents: priceCents - discountCents,
       },
     ],
     customer: { firstName: firstName.trim(), lastName: lastName.trim(), phone: phone?.trim() },
-    metadata: {
-      enrollmentId:       enrollment._id,
-      courseId:           course._id,
-      courseName:         course.title,
-      moodleCourseId:     String(course.moodleCourseId),
-      accessDurationDays: String(course.accessDurationDays ?? 365),
-      courseHours:        String(course.hours ?? 0),
-      studentEmail:       email.trim().toLowerCase(),
-      studentFirstName:   firstName.trim(),
-      studentLastName:    lastName.trim(),
-      studentPhone:       phone?.trim() || '',
-      ...(referral ? { referralCertId: referral._id, referralDiscountDollars: String(discountCents / 100) } : {}),
-    },
+    metadata,
     customerEmail: email.trim().toLowerCase(),
     successUrl: `${origin}/courses/success?session_id={SESSION}`,
     cancelUrl:  `${origin}/register`,

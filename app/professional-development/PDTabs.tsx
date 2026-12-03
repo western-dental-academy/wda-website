@@ -1157,7 +1157,7 @@ export default function PDTabs({ offerings, onlineCourses = [] }: { offerings: W
               Give the Gift of Learning
             </h2>
             <p className="text-base max-w-xl mb-8" style={{ color: "rgba(43,48,58,0.65)" }}>
-              Support a colleague or loved one&apos;s professional development with a WDA Gift Certificate. Redeemable for any event, course, or workshop.
+              Support a colleague or loved one&apos;s professional development with a WDA Gift Certificate. Redeemable for any course, event or workshop.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-10">

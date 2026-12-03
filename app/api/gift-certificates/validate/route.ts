@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
     { code }
   )
 
-  if (!cert) return Response.json({ error: 'Gift certificate not found.' }, { status: 404 })
+  if (!cert) return Response.json({ error: 'Code not found. Please check the code and try again.' }, { status: 404 })
   if (cert.status === 'redeemed') return Response.json({ error: 'This gift certificate has already been fully redeemed.' }, { status: 400 })
   if (cert.status === 'expired' || new Date(cert.expiresAt) < new Date()) return Response.json({ error: 'This gift certificate has expired.' }, { status: 400 })
   if (cert.status !== 'active' && cert.status !== 'admin') return Response.json({ error: 'This gift certificate is not valid.' }, { status: 400 })

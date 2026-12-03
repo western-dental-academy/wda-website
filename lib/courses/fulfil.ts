@@ -138,7 +138,9 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
     await client.patch(enrollmentId).set({
       stripeSessionId:     session.id,
       stripePaymentStatus: 'paid',
-      ...(session.provider === 'clover' ? { paymentProvider: 'clover', cloverPaymentId: session.paymentRef } : {}),
+      ...(session.id.startsWith('gift-')
+        ? { paymentProvider: 'gift-certificate' }
+        : session.provider === 'clover' ? { paymentProvider: 'clover', cloverPaymentId: session.paymentRef } : {}),
       status:              'active',
       accessGrantedAt:     now.toISOString(),
       accessExpiresAt:     accessExpiresAt,
@@ -164,6 +166,31 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
           .commit()
       } catch (err) {
         console.error('Referral code redemption error:', err)
+      }
+    }
+
+    // Take the amount used off a dollar gift certificate used at checkout
+    if (m.giftCertId) {
+      try {
+        const remaining = Math.max(0, Number(m.giftNewRemainingBalance ?? 0))
+        await client.patch(m.giftCertId)
+          .set({
+            remainingBalance: remaining,
+            status: remaining === 0 ? 'redeemed' : 'active',
+            ...(remaining === 0 ? { redeemedAt: now.toISOString(), redeemedBy: studentEmail } : {}),
+          })
+          .setIfMissing({ partialRedemptions: [] })
+          .append('partialRedemptions', [{
+            _key: `course-${now.getTime()}`,
+            redeemedAt: now.toISOString(),
+            redeemedBy: studentEmail,
+            amountUsed: Number(m.giftDiscountDollars ?? 0),
+            remainingAfter: remaining,
+            workshopName: courseName,
+          }])
+          .commit()
+      } catch (err) {
+        console.error('Gift certificate redemption error:', err)
       }
     }
 

@@ -307,7 +307,7 @@ export default function Home() {
                 Give the Gift of Learning
               </h2>
               <p className="text-sm" style={{ color: "rgba(255,255,255,0.6)" }}>
-                Empower a colleague or loved one with WDA professional development — redeemable for any event or workshop.
+                Empower a colleague or loved one with WDA professional development — redeemable for any course, event or workshop.
               </p>
             </div>
             <Link

@@ -402,8 +402,9 @@ function WorkshopRegisterFormInner() {
         });
         const result = await res.json();
         if (!res.ok) throw new Error(result.error ?? "Something went wrong.");
-        if (!result.url) throw new Error("No checkout URL returned.");
-        window.location.href = result.url;
+        const next = result.free ? result.successUrl : result.url;
+        if (!next) throw new Error("No checkout URL returned.");
+        window.location.href = next;
       } catch (err) {
         setCheckoutError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
         setRedirecting(false);
@@ -1078,10 +1079,10 @@ function WorkshopRegisterFormInner() {
                 </span>
               </label>
 
-              {/* Gift certificate (events) or referral code (events + courses) */}
+              {/* Redeem code: gift certificate or referral code, on any course or event */}
               <div className="mt-6 pt-5 border-t" style={{ borderColor: "rgba(30,53,96,0.08)" }}>
               <label htmlFor="gc-code" className="block text-xs font-semibold mb-1.5" style={{ color: "#1E3560" }}>
-                {isOnlineCourse ? "Referral Code" : isNationalBoard ? "Gift Certificate Code" : "Gift Certificate or Referral Code"}{" "}
+                Redeem Code{" "}
                 <span className="ml-1 font-normal" style={{ color: "rgba(43,48,58,0.4)" }}>(optional)</span>
               </label>
               <input
@@ -1102,11 +1103,10 @@ function WorkshopRegisterFormInner() {
                   try {
                     const res = await fetch(`/api/gift-certificates/validate?code=${encodeURIComponent(v)}`);
                     const data = await res.json();
-                    if (!res.ok) { setGiftCodeError(data.error ?? "Invalid gift certificate."); return; }
-                    if (isOnlineCourse && !data.percentOff) { setGiftCodeError("Gift certificates can be used for events only. Referral codes work for online courses."); return; }
+                    if (!res.ok) { setGiftCodeError(data.error ?? "Invalid code."); return; }
                     setGiftCertInfo({ amount: data.amount, remainingBalance: data.remainingBalance, percentOff: data.percentOff });
                   } catch {
-                    setGiftCodeError("Could not validate gift certificate. Please try again.");
+                    setGiftCodeError("Could not check this code. Please try again.");
                   } finally {
                     setGiftCodeValidating(false);
                   }
@@ -1119,9 +1119,7 @@ function WorkshopRegisterFormInner() {
               {giftCodeValidating && <p className="mt-1 text-xs" style={{ color: "rgba(43,48,58,0.45)" }}>Validating…</p>}
               {giftCodeError && <p className="mt-1 text-xs" style={{ color: "#dc2626" }}>{giftCodeError}</p>}
               {giftCertInfo?.percentOff && (() => {
-                const price = isOnlineCourse ? (selectedCourseObj?.price ?? 0)
-                  : deliveryMethod === 'virtual' && selectedDateObj?.virtualPrice != null ? selectedDateObj.virtualPrice
-                  : WORKSHOP_PRICES[form.workshop] ?? 0;
+                const price = currentPrice;
                 const off = Math.min(Math.round(price * giftCertInfo.percentOff) / 100, REFERRAL_MAX_DISCOUNT);
                 return (
                   <div className="mt-2 rounded-lg px-3 py-2.5 text-xs" style={{ backgroundColor: "rgba(22,163,74,0.07)", border: "1px solid rgba(22,163,74,0.25)" }}>
@@ -1132,9 +1130,6 @@ function WorkshopRegisterFormInner() {
                 );
               })()}
               {giftCertInfo && !giftCertInfo.percentOff && (() => {
-                const currentPrice = deliveryMethod === 'virtual' && selectedDateObj?.virtualPrice != null
-                  ? selectedDateObj.virtualPrice
-                  : WORKSHOP_PRICES[form.workshop] ?? 0;
                 const applied = Math.min(giftCertInfo.remainingBalance, currentPrice);
                 const remainingAfter = giftCertInfo.remainingBalance - applied;
                 return (
@@ -1151,12 +1146,10 @@ function WorkshopRegisterFormInner() {
                   </div>
                 );
               })()}
-              {!isOnlineCourse && (
-                <p className="mt-1 text-xs" style={{ color: "rgba(43,48,58,0.45)" }}>
-                  Don&apos;t have one?{" "}
-                  <a href="/gift-certificates" className="underline" style={{ color: "#378ADD" }}>Purchase a gift certificate →</a>
-                </p>
-              )}
+              <p className="mt-1 text-xs" style={{ color: "rgba(43,48,58,0.45)" }}>
+                Gift certificate or referral code.{" "}
+                <a href="/gift-certificates" className="underline" style={{ color: "#378ADD" }}>Purchase a gift certificate →</a>
+              </p>
               </div>
             </div>
           )}

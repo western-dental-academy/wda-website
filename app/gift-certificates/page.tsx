@@ -85,7 +85,7 @@ export default function GiftCertificatesPage() {
             Give the Gift of Learning
           </h1>
           <p className="text-base max-w-xl mx-auto" style={{ color: 'rgba(255,255,255,0.65)' }}>
-            Empower a healthcare professional with access to Western Dental Academy professional development. Redeemable for any event or workshop.
+            Empower a healthcare professional with access to Western Dental Academy professional development. Redeemable for any course, event or workshop.
           </p>
         </div>
         {/* Decorative blobs */}

@@ -6,27 +6,53 @@ import { getCheckoutSession, runFulfilmentOnce, type CheckoutSession } from '@/l
 import { fulfilCourseCheckout } from '@/lib/courses/fulfil'
 import PaymentPending from '@/components/PaymentPending'
 import { PD_REFUND_POLICY_TITLE, PD_REFUND_POLICY_PARAGRAPHS } from '@/lib/courses/refundPolicy'
+import { createClient } from '@sanity/client'
+
+const sanity = createClient({
+  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
+  dataset:   process.env.NEXT_PUBLIC_SANITY_DATASET!,
+  token:     process.env.SANITY_API_TOKEN!,
+  apiVersion: '2024-01-01',
+  useCdn: false,
+})
+
+// Enrolment paid in full by a gift certificate (no card checkout)
+async function giftEnrolment(enrollmentId: string) {
+  return sanity.fetch<{ accessExpiresAt?: string; studentFirstName?: string; courseName?: string; isBundle: boolean } | null>(
+    `*[_type == "courseEnrollment" && _id == $id && status == "active" && paymentProvider == "gift-certificate"][0]{
+      accessExpiresAt, "studentFirstName": student.firstName, courseName,
+      "isBundle": count(course->includedCourses) > 0
+    }`,
+    { id: enrollmentId }
+  )
+}
 
 export const dynamic = 'force-dynamic'
 
-async function CourseSuccessContent({ sessionId }: { sessionId: string }) {
-  let session: CheckoutSession | null = null
-  try {
-    session = await getCheckoutSession(sessionId)
-  } catch {
-    notFound()
-  }
-  if (!session) notFound()
+async function CourseSuccessContent({ sessionId, enrollmentId }: { sessionId?: string; enrollmentId?: string }) {
+  let result: { accessExpiresAt?: string; studentFirstName?: string; courseName?: string; isBundle: boolean } | null = null
 
-  // Clover reports payment by webhook, which can land a few seconds after the redirect
-  if (!session.paid) {
-    if (session.provider === 'clover') return <PaymentPending />
-    notFound()
-  }
+  if (enrollmentId) {
+    result = await giftEnrolment(enrollmentId)
+  } else if (sessionId) {
+    let session: CheckoutSession | null = null
+    try {
+      session = await getCheckoutSession(sessionId)
+    } catch {
+      notFound()
+    }
+    if (!session) notFound()
 
-  const s = session
-  const result = await runFulfilmentOnce(s, () => fulfilCourseCheckout(s))
-  if (!result) notFound()
+    // Clover reports payment by webhook, which can land a few seconds after the redirect
+    if (!session.paid) {
+      if (session.provider === 'clover') return <PaymentPending />
+      notFound()
+    }
+
+    const s = session
+    result = await runFulfilmentOnce(s, () => fulfilCourseCheckout(s))
+  }
+  if (!result?.accessExpiresAt) notFound()
   const { accessExpiresAt, studentFirstName, courseName, isBundle } = result
 
   const expiryDisplay = new Date(accessExpiresAt).toLocaleDateString('en-CA', {
@@ -124,7 +150,7 @@ async function CourseSuccessContent({ sessionId }: { sessionId: string }) {
 export default function CoursesSuccessPage({
   searchParams,
 }: {
-  searchParams: Promise<{ session_id?: string }>
+  searchParams: Promise<{ session_id?: string; enrollment?: string }>
 }) {
   return (
     <Suspense fallback={
@@ -137,8 +163,8 @@ export default function CoursesSuccessPage({
   )
 }
 
-async function CourseSuccessInner({ searchParams }: { searchParams: Promise<{ session_id?: string }> }) {
-  const { session_id } = await searchParams
-  if (!session_id) notFound()
-  return <CourseSuccessContent sessionId={session_id} />
+async function CourseSuccessInner({ searchParams }: { searchParams: Promise<{ session_id?: string; enrollment?: string }> }) {
+  const { session_id, enrollment } = await searchParams
+  if (!session_id && !enrollment) notFound()
+  return <CourseSuccessContent sessionId={session_id} enrollmentId={enrollment} />
 }

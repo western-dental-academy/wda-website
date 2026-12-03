@@ -141,7 +141,7 @@ function referralEmailHtml(firstName: string, code: string, expiry: string, frie
       <p style="margin:0;font-size:24px;font-weight:700;letter-spacing:0.08em;color:#0D3B6E;font-family:monospace;">${code}</p>
     </div>
     <p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">
-      Enter it in the <strong>Gift Certificate or Referral Code</strong> box when you register at
+      Enter it in the <strong>Redeem Code</strong> box when you register at
       <a href="https://westerndentalacademy.com/register" style="color:#378ADD;">westerndentalacademy.com/register</a>.
       Good for one registration until <strong>${expiry}</strong>.${SHOW_NDAEB_CONTENT ? " Not valid for the National Board Guided Practice Workshop." : ""}
     </p>

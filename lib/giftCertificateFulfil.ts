@@ -46,12 +46,12 @@ function giftEmailHtml(recipientName: string, senderName: string, amount: number
           <p style="color:rgba(255,255,255,0.4);font-size:11px;margin:12px 0 0;">Valid until ${formatExpiryDisplay(expiresAt)}</p>
         </div>
         <p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 20px;">
-          Use this certificate when registering for any Western Dental Academy event or workshop. Simply enter your code at checkout. A copy of your gift certificate is also attached to this email.
+          Use this certificate when registering for any Western Dental Academy course, event or workshop. Simply enter it in the Redeem Code box at checkout. A copy of your gift certificate is also attached to this email.
         </p>
         <div style="text-align:center;margin-bottom:20px;">
           <a href="https://westerndentalacademy.com/register"
              style="background-color:#E67E22;color:#ffffff;padding:13px 28px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;display:inline-block;">
-            Register for an Event →
+            Register Now →
           </a>
         </div>
       </div>

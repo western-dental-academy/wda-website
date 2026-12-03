@@ -12,7 +12,7 @@ const client = createClient({
 
 export async function GET() {
   const courses = await client.fetch(
-    `*[_type == "onlineCourse" && !(_id in path("drafts.**")) && active == true] | order(title asc){
+    `*[_type == "onlineCourse" && !(_id in path("drafts.**")) && active == true] | order(coalesce(sortOrder, 1000) asc, title asc){
       _id, title, description, price, moodleCourseId, accessDurationDays, hours
     }`,
     {},

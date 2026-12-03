@@ -121,6 +121,12 @@ export default defineType({
       description: 'Price to purchase a 3-week access extension (leave blank to disable extensions)',
     }),
     defineField({
+      name: 'sortOrder',
+      title: 'Sort Order',
+      type: 'number',
+      description: 'Lower numbers show first on the Courses tab (e.g. 1 = top). Courses without a number follow, A to Z.',
+    }),
+    defineField({
       name: 'active',
       title: 'Active (visible on website)',
       type: 'boolean',

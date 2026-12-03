@@ -6,6 +6,7 @@ import { Resend } from 'resend'
 import { getOrCreateMoodleUser, enrollUserInCourse } from '@/lib/moodle'
 import { rewardReferrer } from '@/lib/referrals'
 import type { CheckoutSession } from '@/lib/payments/checkout'
+import { pdRefundPolicyEmailHtml } from '@/lib/courses/refundPolicy'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
@@ -21,6 +22,8 @@ export interface CourseFulfilment {
   accessExpiresAt: string
   studentFirstName: string
   courseName: string
+  /** Certificate bundle (course with includedCourses): no PD refund policy shown */
+  isBundle: boolean
 }
 
 interface BundleItem {
@@ -204,7 +207,7 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
         <li>You will receive a separate email from Moodle to set your password</li>
         <li>Log in and navigate to <strong>${bundle.length > 0 ? (bundle.find(b => !b.unlockAfterId)?.title ?? courseName) : courseName}</strong> to begin</li>
       </ol>
-    </div>${bundleHtml}
+    </div>${bundleHtml}${bundle.length === 0 ? pdRefundPolicyEmailHtml() : ''}
     <p style="color:#374151;font-size:13px;line-height:1.6;margin:0;">
       Questions? <a href="mailto:info@westerndentalacademy.com" style="color:#378ADD;">info@westerndentalacademy.com</a>
     </p>
@@ -219,5 +222,10 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
     }
   }
 
-  return { accessExpiresAt, studentFirstName, courseName }
+  const includedCount = await client.fetch<number | null>(
+    `count(*[_id == $id][0].course->includedCourses)`,
+    { id: enrollmentId }
+  )
+
+  return { accessExpiresAt, studentFirstName, courseName, isBundle: (includedCount ?? 0) > 0 }
 }

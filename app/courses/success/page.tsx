@@ -5,6 +5,7 @@ import Wes from '@/components/Wes'
 import { getCheckoutSession, runFulfilmentOnce, type CheckoutSession } from '@/lib/payments/checkout'
 import { fulfilCourseCheckout } from '@/lib/courses/fulfil'
 import PaymentPending from '@/components/PaymentPending'
+import { PD_REFUND_POLICY_TITLE, PD_REFUND_POLICY_PARAGRAPHS } from '@/lib/courses/refundPolicy'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +27,7 @@ async function CourseSuccessContent({ sessionId }: { sessionId: string }) {
   const s = session
   const result = await runFulfilmentOnce(s, () => fulfilCourseCheckout(s))
   if (!result) notFound()
-  const { accessExpiresAt, studentFirstName, courseName } = result
+  const { accessExpiresAt, studentFirstName, courseName, isBundle } = result
 
   const expiryDisplay = new Date(accessExpiresAt).toLocaleDateString('en-CA', {
     year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Regina',
@@ -77,6 +78,22 @@ async function CourseSuccessContent({ sessionId }: { sessionId: string }) {
               <li>Log in at <a href="https://learn.westerndentalacademy.com" className="underline" style={{ color: '#378ADD' }}>learn.westerndentalacademy.com</a> to begin</li>
             </ol>
           </div>
+
+          {!isBundle && (
+            <div className="rounded-xl p-5 mb-6 text-left" style={{ border: '1px solid rgba(13,59,110,0.1)' }}>
+              <p
+                className="text-xs font-bold uppercase tracking-widest mb-2"
+                style={{ color: 'rgba(13,59,110,0.4)', fontFamily: 'var(--font-montserrat), sans-serif' }}
+              >
+                {PD_REFUND_POLICY_TITLE}
+              </p>
+              <div className="space-y-2">
+                {PD_REFUND_POLICY_PARAGRAPHS.map(p => (
+                  <p key={p} className="text-xs leading-relaxed" style={{ color: 'rgba(43,48,58,0.6)' }}>{p}</p>
+                ))}
+              </div>
+            </div>
+          )}
 
           <a
             href="https://learn.westerndentalacademy.com"

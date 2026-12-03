@@ -39,6 +39,8 @@ interface OnlineCourse {
   hours?: number;
   imageUrl?: string;
   imageAlt?: string;
+  prerequisites?: string[];
+  outlineUrl?: string;
 }
 
 // ─── Per-offering static content not stored in Sanity ─────────────────────────
@@ -816,6 +818,35 @@ function OnlineCourseCard({ course, index }: { course: OnlineCourse; index: numb
             </p>
           )}
 
+          {course.prerequisites && course.prerequisites.length > 0 && (
+            <div className="mb-4">
+              <p className="text-xs font-bold uppercase tracking-[0.12em] mb-2" style={{ color: "#1E3560" }}>
+                Prerequisites
+              </p>
+              <ul className="list-disc pl-5 space-y-1 text-sm leading-relaxed" style={{ color: "#2B303A" }}>
+                {course.prerequisites.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {course.outlineUrl && (
+            <p className="text-sm leading-relaxed mb-4" style={{ color: "#2B303A" }}>
+              Please see the{" "}
+              <a
+                href={course.outlineUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline underline-offset-2"
+                style={{ color: "#378ADD" }}
+              >
+                course outline (PDF)
+              </a>{" "}
+              for more information.
+            </p>
+          )}
+
           <div className="flex gap-2 flex-wrap mt-2 mb-4">
             {[
               "Certificate of Completion",
@@ -1010,7 +1041,7 @@ export default function PDTabs({ offerings, onlineCourses = [] }: { offerings: W
                   className="text-3xl font-bold leading-tight"
                   style={{ color: "#1E3560", fontFamily: "var(--font-montserrat), sans-serif" }}
                 >
-                  Online Refresher Courses
+                  Online Courses
                 </h2>
                 <p className="mt-3 text-base leading-relaxed max-w-xl" style={{ color: "rgba(43,48,58,0.65)" }}>
                   Self-paced online courses hosted on WDA Moodle. Enrol, study at your own pace, and receive a Certificate of Completion when you finish.

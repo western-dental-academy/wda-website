@@ -24,6 +24,20 @@ export default defineType({
       rows: 4,
     }),
     defineField({
+      name: 'prerequisites',
+      title: 'Prerequisites',
+      type: 'array',
+      of: [{ type: 'string' }],
+      description: 'One per line, shown as a bulleted list under the description on the Courses tab',
+    }),
+    defineField({
+      name: 'courseOutline',
+      title: 'Course Outline (PDF)',
+      type: 'file',
+      options: { accept: 'application/pdf' },
+      description: 'Shown as a "View the course outline" link on the Courses tab. Upload a new PDF here to replace it.',
+    }),
+    defineField({
       name: 'image',
       title: 'Course Image',
       type: 'image',

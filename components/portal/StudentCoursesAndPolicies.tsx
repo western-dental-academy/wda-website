@@ -1,9 +1,7 @@
 import Link from 'next/link'
-import PolicyAckButton from './PolicyAckButton'
 import type { LearnerCourse } from '@/lib/studentForms/server'
 import type { PolicyWithStatus } from '@/lib/studentForms/policies'
 import type { CourseDetails, CourseGrade } from '@/lib/moodle/progress'
-import { DEFAULT_ACK_TEXT } from '@/lib/studentForms/policies'
 import {
   FORM_TITLES,
   OPEN_STATUSES as OPEN,
@@ -61,12 +59,15 @@ export function PolicyNotice({ policies }: { policies: PolicyWithStatus[] }) {
           </p>
           <p className="text-sm font-semibold text-[#1E3560] mb-1">Please read and acknowledge the {p.title}.</p>
           <p className="text-sm mb-4" style={{ color: 'rgba(43,48,58,0.65)' }}>
-            {p.overdue ? 'This was due' : 'Due by'} {fmtDay(p.dueAt)}.{' '}
-            <Link href={`/portal/policies/${p.slug}`} className="font-semibold underline" style={{ color: '#378ADD' }}>
-              Read the policy
-            </Link>
+            {p.overdue ? 'This was due' : 'Due by'} {fmtDay(p.dueAt)}. Open the policy, read it to the end, then click the acknowledgement button at the bottom.
           </p>
-          <PolicyAckButton policyId={p._id} label={p.acknowledgementText?.trim() || DEFAULT_ACK_TEXT} />
+          <Link
+            href={`/portal/policies/${p.slug}`}
+            className="inline-block rounded-lg px-5 py-3 text-sm font-bold text-white"
+            style={{ backgroundColor: '#0D3B6E' }}
+          >
+            Read and acknowledge →
+          </Link>
         </div>
       ))}
     </div>

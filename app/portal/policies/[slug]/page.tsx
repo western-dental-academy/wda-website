@@ -74,6 +74,8 @@ export default async function StudentPolicyPage({ params }: { params: Promise<{ 
               </a>
             </p>
           )}
+          {/* End of the policy: the acknowledgement button turns on once this is on screen */}
+          <div id="policy-end" aria-hidden="true" className="h-px" />
         </article>
 
         {policy.requiresAcknowledgement && (

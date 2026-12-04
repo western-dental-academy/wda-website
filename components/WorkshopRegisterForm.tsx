@@ -686,7 +686,7 @@ function WorkshopRegisterFormInner() {
                   <div>
                     <p className="text-sm font-semibold mb-0.5" style={{ color: '#1E3560' }}>Online — Self-Paced</p>
                     <p className="text-xs" style={{ color: 'rgba(43,48,58,0.6)' }}>
-                      {selectedCourseObj.accessDurationDays ?? 365} days access · {selectedCourseObj.hours ?? 0} hrs · Hosted on WDA Moodle
+                      {selectedCourseObj.accessDurationDays ?? 365} days access · Hosted on WDA Moodle
                     </p>
                   </div>
                 </div>

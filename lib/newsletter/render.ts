@@ -173,7 +173,8 @@ function workshopsSection(workshops: UpcomingWorkshop[], campaign: string): stri
 function coursesSection(featured: NewsletterCourse | undefined, others: NewsletterCourse[], campaign: string): string {
   if (!featured) return ''
   const enroll = (c: NewsletterCourse) => utm(`${SITE_URL}/register?category=course&offering=${encodeURIComponent(c.title)}`, campaign)
-  const meta = (c: NewsletterCourse) => [c.price != null ? `$${c.price}` : '', c.hours != null ? `${c.hours} ${c.hours === 1 ? 'hour' : 'hours'}` : '', 'online, at your own pace'].filter(Boolean).join(' · ')
+  const coursePrice = (c: NewsletterCourse) => c.price != null ? `$${c.price.toLocaleString('en-CA')}${c.priceNote ? ` ${c.priceNote}` : ''}` : ''
+  const meta = (c: NewsletterCourse) => [coursePrice(c), c.hours != null ? `${c.hours} ${c.hours === 1 ? 'hour' : 'hours'}` : '', 'online, at your own pace'].filter(Boolean).join(' · ')
   const featuredHtml = `
     ${featured.imageUrl ? `<a href="${esc(enroll(featured))}"><img src="${esc(featured.imageUrl)}?w=1072&h=603&fit=crop&auto=format" width="536" alt="${esc(featured.imageAlt || featured.title)}" style="display:block;width:100%;max-width:536px;height:auto;border:0;border-radius:10px;margin:0 0 16px;"></a>` : ''}
     <p style="margin:0 0 4px;font-family:${HEAD_FONT};font-size:19px;font-weight:700;color:${NAVY};">${esc(featured.title)}</p>
@@ -185,7 +186,7 @@ function coursesSection(featured: NewsletterCourse | undefined, others: Newslett
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       ${others.map(c => `<tr><td style="padding:8px 0;border-top:1px solid #eef0f3;font-family:${BODY_FONT};font-size:14px;color:${INK};">
         <a href="${esc(enroll(c))}" style="color:${NAVY};font-weight:600;text-decoration:none;">${esc(c.title)}</a>
-        <span style="${EMPH}"> · ${esc([c.price != null ? `$${c.price}` : '', c.hours != null ? `${c.hours} ${c.hours === 1 ? 'hr' : 'hrs'}` : ''].filter(Boolean).join(' · '))}</span>
+        <span style="${EMPH}"> · ${esc([coursePrice(c), c.hours != null ? `${c.hours} ${c.hours === 1 ? 'hr' : 'hrs'}` : ''].filter(Boolean).join(' · '))}</span>
       </td></tr>`).join('')}
     </table>` : ''
   return section(`${sectionTitle('Online course spotlight')}${featuredHtml}${othersHtml}`, { bg: PALE })

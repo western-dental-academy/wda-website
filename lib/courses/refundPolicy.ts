@@ -1,7 +1,7 @@
 // Professional Development Course Refund Policy (approved text from Alana,
 // 2026-12-02). Shown on online course receipts: the enrolment email and the
-// /courses/success page. Certificate bundles are left out until their own
-// policy is confirmed.
+// /courses/success page, for standalone courses and certificate bundles
+// (Aiden, 2026-12-04).
 export const PD_REFUND_POLICY_TITLE = 'Refund Policy'
 
 export const PD_REFUND_POLICY_PARAGRAPHS = [

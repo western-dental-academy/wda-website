@@ -22,7 +22,7 @@ export interface CourseFulfilment {
   accessExpiresAt: string
   studentFirstName: string
   courseName: string
-  /** Certificate bundle (course with includedCourses): no PD refund policy shown */
+  /** Certificate bundle (course with includedCourses) */
   isBundle: boolean
 }
 
@@ -234,7 +234,7 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
         <li>You will receive a separate email from Moodle to set your password</li>
         <li>Log in and navigate to <strong>${bundle.length > 0 ? (bundle.find(b => !b.unlockAfterId)?.title ?? courseName) : courseName}</strong> to begin</li>
       </ol>
-    </div>${bundleHtml}${bundle.length === 0 ? pdRefundPolicyEmailHtml() : ''}
+    </div>${bundleHtml}${pdRefundPolicyEmailHtml()}
     <p style="color:#374151;font-size:13px;line-height:1.6;margin:0;">
       Questions? <a href="mailto:info@westerndentalacademy.com" style="color:#378ADD;">info@westerndentalacademy.com</a>
     </p>

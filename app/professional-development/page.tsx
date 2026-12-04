@@ -48,7 +48,7 @@ export default async function ProfessionalDevelopmentPage() {
       ),
       client.fetch<OnlineCourse[]>(
         `*[_type == "onlineCourse" && !(_id in path("drafts.**")) && active == true] | order(coalesce(sortOrder, 1000) asc, title asc){
-          _id, title, description, price, accessDurationDays, hours,
+          _id, title, description, price, priceNote, details, accessDurationDays, hours,
           "imageUrl": image.asset->url, "imageAlt": image.alt,
           prerequisites, "outlineUrl": courseOutline.asset->url
         }`,

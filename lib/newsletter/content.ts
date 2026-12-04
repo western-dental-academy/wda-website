@@ -73,6 +73,7 @@ export interface NewsletterCourse {
   title: string
   description?: string
   price?: number
+  priceNote?: string
   hours?: number
   imageUrl?: string
   imageAlt?: string
@@ -135,7 +136,7 @@ export async function buildContent(issue: NewsletterIssue, sendAt: Date): Promis
     sanity.fetch<NewsletterCourse[]>(
       `*[_type == "onlineCourse" && !(_id in path("drafts.**")) && active == true]
         | order(price desc, _createdAt desc){
-          _id, title, description, price, hours,
+          _id, title, description, price, priceNote, hours,
           "imageUrl": image.asset->url, "imageAlt": image.alt, "createdAt": _createdAt
         }`,
     ),

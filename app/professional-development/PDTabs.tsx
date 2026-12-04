@@ -35,6 +35,8 @@ interface OnlineCourse {
   title: string;
   description?: string;
   price: number;
+  priceNote?: string;
+  details?: string[];
   accessDurationDays?: number;
   hours?: number;
   imageUrl?: string;
@@ -792,7 +794,7 @@ function OnlineCourseCard({ course, index }: { course: OnlineCourse; index: numb
 
           <div className="flex items-center gap-3 mb-4">
             <span className="text-sm font-bold" style={{ color: "#E67E22" }}>
-              ${course.price} CAD
+              ${course.price.toLocaleString("en-CA")} CAD{course.priceNote ? ` ${course.priceNote}` : ""}
             </span>
             {course.hours != null && (
               <>
@@ -816,6 +818,14 @@ function OnlineCourseCard({ course, index }: { course: OnlineCourse; index: numb
             <p className="text-sm leading-relaxed mb-4 flex-1" style={{ color: "#2B303A" }}>
               {course.description}
             </p>
+          )}
+
+          {course.details && course.details.length > 0 && (
+            <ul className="list-disc pl-5 space-y-1 text-sm leading-relaxed mb-4" style={{ color: "#2B303A" }}>
+              {course.details.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
           )}
 
           {course.prerequisites && course.prerequisites.length > 0 && (

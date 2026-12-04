@@ -24,6 +24,13 @@ export default defineType({
       rows: 4,
     }),
     defineField({
+      name: 'details',
+      title: 'Key Details',
+      type: 'array',
+      of: [{ type: 'string' }],
+      description: 'Optional short bullet points shown under the description on the Courses tab (e.g. subjects, completion time, practical)',
+    }),
+    defineField({
       name: 'prerequisites',
       title: 'Prerequisites',
       type: 'array',
@@ -56,6 +63,12 @@ export default defineType({
       title: 'Price (CAD)',
       type: 'number',
       validation: Rule => Rule.required().min(0),
+    }),
+    defineField({
+      name: 'priceNote',
+      title: 'Price Note',
+      type: 'string',
+      description: 'Optional text shown right after the price, e.g. "+ textbook fee". Not charged at checkout.',
     }),
     defineField({
       name: 'moodleCourseId',

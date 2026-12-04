@@ -2,6 +2,7 @@ import Link from 'next/link'
 import PolicyAckButton from './PolicyAckButton'
 import type { LearnerCourse } from '@/lib/studentForms/server'
 import type { PolicyWithStatus } from '@/lib/studentForms/policies'
+import type { CourseProgress } from '@/lib/moodle/progress'
 import { DEFAULT_ACK_TEXT } from '@/lib/studentForms/policies'
 import {
   FORM_TITLES,
@@ -72,14 +73,49 @@ export function PolicyNotice({ policies }: { policies: PolicyWithStatus[] }) {
   )
 }
 
+function ProgressBar({ pct, label, small }: { pct: number; label?: string; small?: boolean }) {
+  const done = pct >= 100
+  return (
+    <div className={small ? '' : 'mt-4'}>
+      <div className="flex items-center justify-between gap-3 mb-1.5">
+        <span className={`${small ? 'text-xs' : 'text-xs font-semibold'}`} style={{ color: small ? 'rgba(43,48,58,0.7)' : '#1E3560' }}>
+          {label ?? 'Progress'}
+        </span>
+        <span className="text-xs font-bold" style={{ color: done ? '#16a34a' : '#1E3560' }}>{pct}%</span>
+      </div>
+      <div
+        className={`w-full rounded-full ${small ? 'h-1.5' : 'h-2.5'}`}
+        style={{ backgroundColor: 'rgba(30,53,96,0.1)' }}
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={label ?? 'Course progress'}
+      >
+        <div
+          className={`${small ? 'h-1.5' : 'h-2.5'} rounded-full transition-all duration-500`}
+          style={{ width: `${Math.min(100, Math.max(0, pct))}%`, backgroundColor: done ? '#22c55e' : '#378ADD' }}
+        />
+      </div>
+    </div>
+  )
+}
+
+function progressFor(id: string, status: string, progress: Record<string, CourseProgress>): number | null {
+  if (status === 'completed') return 100
+  return progress[id]?.pct ?? null
+}
+
 export function MyCourses({
   courses,
   forms,
   extensionNotice,
+  progress = {},
 }: {
   courses: LearnerCourse[]
   forms: PortalFormSummary[]
   extensionNotice?: boolean
+  progress?: Record<string, CourseProgress>
 }) {
   if (!courses.length) return null
   return (
@@ -101,6 +137,7 @@ export function MyCourses({
           const done = c.status === 'completed' || c.status === 'suspended'
           const openExt = mine.some(f => f.formType === 'extension' && OPEN.includes(f.status))
           const openWd = mine.some(f => f.formType === 'withdrawal' && OPEN.includes(f.status))
+          const overallPct = progressFor(c._id, c.status, progress)
           return (
             <div key={c._id} className="rounded-xl p-5" style={{ backgroundColor: '#F4F7F9' }}>
               <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -115,13 +152,28 @@ export function MyCourses({
                 <span className="text-xs font-bold uppercase tracking-wider" style={{ color: status.color }}>{status.label}</span>
               </div>
 
+              {overallPct !== null && (
+                <ProgressBar pct={overallPct} label={c.children.length ? 'Overall progress' : 'Course progress'} />
+              )}
+              {overallPct !== null && !!progress[c._id]?.total && !c.children.length && (
+                <p className="text-xs mt-1" style={{ color: 'rgba(43,48,58,0.55)' }}>
+                  {progress[c._id].completed} of {progress[c._id].total} activities complete
+                </p>
+              )}
+
               {c.children.length > 0 && (
-                <ul className="mt-3 text-xs space-y-1" style={{ color: 'rgba(43,48,58,0.7)' }}>
-                  {c.children.map(ch => (
-                    <li key={ch._id}>
-                      {ch.courseName}: {ch.status === 'completed' ? 'Completed' : (COURSE_STATUS[ch.status]?.label ?? ch.status)}
-                    </li>
-                  ))}
+                <ul className="mt-4 text-xs space-y-3" style={{ color: 'rgba(43,48,58,0.7)' }}>
+                  {c.children.map(ch => {
+                    const chPct = progressFor(ch._id, ch.status, progress)
+                    const chLabel = ch.status === 'completed' ? 'Completed' : (COURSE_STATUS[ch.status]?.label ?? ch.status)
+                    return (
+                      <li key={ch._id}>
+                        {chPct !== null && ch.status !== 'locked'
+                          ? <ProgressBar small pct={chPct} label={ch.courseName} />
+                          : <>{ch.courseName}: {chLabel}</>}
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
 
@@ -198,8 +250,19 @@ export function MyCourses({
   )
 }
 
-export function PoliciesList({ policies }: { policies: PolicyWithStatus[] }) {
-  if (!policies.length) return null
+export function PoliciesList({ policies, showEmpty }: { policies: PolicyWithStatus[]; showEmpty?: boolean }) {
+  if (!policies.length && !showEmpty) return null
+  if (!policies.length) {
+    return (
+      <div className={CARD} style={{ border: CARD_BORDER }}>
+        <h2 className={`${H2} mb-1`} style={montserrat}>Policies</h2>
+        <p className="text-sm" style={{ color: 'rgba(43,48,58,0.6)' }}>
+          There are no policies to show yet. Questions? Contact us at 587-269-1644 or{' '}
+          <a href="mailto:info@westerndentalacademy.com" className="underline">info@westerndentalacademy.com</a>.
+        </p>
+      </div>
+    )
+  }
   return (
     <div className={CARD} style={{ border: CARD_BORDER }}>
       <h2 className={`${H2} mb-1`} style={montserrat}>Policies</h2>
@@ -243,6 +306,23 @@ export function FormsHelp({ hasPd = true, hasCertificate = false }: { hasPd?: bo
         The extension fee is 15% of the course cost. While your course is still active you can buy an extension straight away; once it has expired, send a request and our team will review it.
       </p>
       )}
+    </div>
+  )
+}
+
+export function HelpCard() {
+  return (
+    <div className={CARD} style={{ border: CARD_BORDER }}>
+      <h2 className={`${H2} mb-1`} style={montserrat}>Need help?</h2>
+      <p className="text-sm mb-4" style={{ color: 'rgba(43,48,58,0.65)' }}>
+        Contact us any time. We usually reply within 1 to 2 business days.
+      </p>
+      <ul className="text-sm space-y-2" style={{ color: 'rgba(43,48,58,0.8)' }}>
+        <li><strong className="text-[#1E3560]">Phone:</strong> <a href="tel:5872691644" className="underline">587-269-1644</a></li>
+        <li><strong className="text-[#1E3560]">Email:</strong> <a href="mailto:info@westerndentalacademy.com" className="underline">info@westerndentalacademy.com</a></li>
+        <li><strong className="text-[#1E3560]">Moodle:</strong> <a href="https://learn.westerndentalacademy.com" target="_blank" rel="noopener noreferrer" className="underline">learn.westerndentalacademy.com</a></li>
+        <li><strong className="text-[#1E3560]">Common questions:</strong> <Link href="/contact" className="underline">see our FAQs</Link></li>
+      </ul>
     </div>
   )
 }

@@ -6,7 +6,9 @@ import { getMoodleProgress, getMoodleGrades, getMoodleCourseContents, getMoodleA
 import { stripe } from '@/lib/stripe/client'
 import PortalTabs from '@/components/PortalTabs'
 import type { SerializedCharge, SerializedWorkshopDate, SerializedWorkshopRegistration } from '@/components/PortalTabs'
-import { FormsHelp, MyCourses, PoliciesList, PolicyNotice, type PortalFormSummary } from '@/components/portal/StudentCoursesAndPolicies'
+import { FormsHelp, HelpCard, MyCourses, PoliciesList, PolicyNotice, type PortalFormSummary } from '@/components/portal/StudentCoursesAndPolicies'
+import PortalSectionTabs, { type PortalSection } from '@/components/portal/PortalSectionTabs'
+import { getProgressForEnrollments } from '@/lib/moodle/progress'
 import { getFormsForEnrollments, getLearnerCourses, learnerGroups, verifiedEmails } from '@/lib/studentForms/server'
 import { policiesForLearner } from '@/lib/studentForms/policies'
 
@@ -26,8 +28,8 @@ const STATUS_COLOUR: Record<string, string> = {
   withdrawn: '#888888',
 }
 
-export default async function PortalPage({ searchParams }: { searchParams: Promise<{ extension?: string }> }) {
-  const { extension } = await searchParams
+export default async function PortalPage({ searchParams }: { searchParams: Promise<{ extension?: string; tab?: string }> }) {
+  const { extension, tab } = await searchParams
   const user = await currentUser()
   const email = user?.emailAddresses[0]?.emailAddress ?? ''
 
@@ -59,7 +61,7 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
   // Online courses (PD learners), their extension / withdrawal forms, and student policies
   const learnerEmails = verifiedEmails(user)
   const pdCourses = await getLearnerCourses(learnerEmails)
-  const [pdForms, studentPolicies] = await Promise.all([
+  const [pdForms, studentPolicies, pdProgress] = await Promise.all([
     getFormsForEnrollments(pdCourses.map(c => c._id)) as Promise<PortalFormSummary[]>,
     student || pdCourses.length
       ? policiesForLearner(
@@ -70,6 +72,7 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
           learnerGroups(pdCourses),
         )
       : Promise.resolve([]),
+    getProgressForEnrollments(pdCourses),
   ])
 
   // Stripe payment history — serialise to plain objects
@@ -156,11 +159,42 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
   const gradeItems = grades?.usergrades?.[0]?.gradeitems ?? null
   const assignmentCourses = assignments?.courses ?? null
 
-  const completedCount = progressStatuses?.filter((s: any) => s.state === 1).length ?? 0
+  const completedCount = progressStatuses?.filter((s: any) => s.state === 1 || s.state === 2).length ?? 0
   const totalCount = progressStatuses?.length ?? 0
   const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0
   const courseComplete = totalCount > 0 && completedCount === totalCount
   const isEnrolled = student && (student.status === 'accepted' || student.status === 'enrolled')
+
+  // Tabs for online-course learners (and extra tabs for program students)
+  const policiesDue = studentPolicies.filter(p => p.requiresAcknowledgement && !p.acknowledgedAt).length
+  const hasPd = pdCourses.some(c => !c.isCertificate)
+  const hasCertificate = pdCourses.some(c => c.isCertificate)
+  const coursesTab: PortalSection = {
+    id: 'courses',
+    label: student ? 'Online Courses' : 'My Courses',
+    content: <MyCourses courses={pdCourses} forms={pdForms} progress={pdProgress} extensionNotice={extension === 'expired'} />,
+  }
+  const policiesTab: PortalSection = {
+    id: 'policies',
+    label: 'Policies',
+    badge: policiesDue,
+    content: <PoliciesList policies={studentPolicies} showEmpty />,
+  }
+  const helpTab: PortalSection = {
+    id: 'help',
+    label: 'Forms & Help',
+    content: (
+      <>
+        {pdCourses.length > 0 && <FormsHelp hasPd={hasPd} hasCertificate={hasCertificate} />}
+        <HelpCard />
+      </>
+    ),
+  }
+  const learnerSections: PortalSection[] = [
+    ...(pdCourses.length ? [coursesTab] : []),
+    ...(student || pdCourses.length || studentPolicies.length ? [policiesTab] : []),
+    ...(student || pdCourses.length ? [helpTab] : []),
+  ]
 
   return (
     <main className="min-h-screen" style={{ backgroundColor: '#F4F7F9' }}>
@@ -214,18 +248,13 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
 
       <PolicyNotice policies={studentPolicies} />
 
-      {(pdCourses.length > 0 || (!student && studentPolicies.length > 0)) && (
-        <div className={`max-w-4xl mx-auto px-6 ${student ? 'pt-8' : 'py-10'} flex flex-col gap-6`}>
-          <MyCourses courses={pdCourses} forms={pdForms} extensionNotice={extension === 'expired'} />
-          {pdCourses.length > 0 && (
-            <FormsHelp hasPd={pdCourses.some(c => !c.isCertificate)} hasCertificate={pdCourses.some(c => c.isCertificate)} />
-          )}
-          {!student && <PoliciesList policies={studentPolicies} />}
-        </div>
+      {/* Online-course learners: tabs for courses, policies and help */}
+      {!student && learnerSections.length > 0 && (
+        <PortalSectionTabs sections={learnerSections} initialTab={tab ?? (extension === 'expired' ? 'courses' : undefined)} />
       )}
 
-      {/* Tab content (DAC students; also shows "No Application Found" to anyone with no courses) */}
-      {(student || pdCourses.length === 0) && <PortalTabs
+      {/* Program (DAC) students, plus "No Application Found" for anyone with no courses */}
+      {(student || learnerSections.length === 0) && <PortalTabs
         student={student ?? null}
         userEmail={email}
         announcements={announcements ?? []}
@@ -243,13 +272,9 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
         paymentHistory={paymentHistory}
         workshopDates={workshopDates ?? []}
         myWorkshopRegistrations={myWorkshopRegistrations ?? []}
+        extraTabs={learnerSections}
+        initialTab={tab}
       />}
-
-      {student && studentPolicies.length > 0 && (
-        <div className="max-w-4xl mx-auto px-6 pb-10">
-          <PoliciesList policies={studentPolicies} />
-        </div>
-      )}
 
     </main>
   )

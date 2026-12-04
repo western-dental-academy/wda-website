@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import PayTuitionButton from '@/components/PayTuitionButton'
 
@@ -89,6 +89,9 @@ export interface PortalTabsProps {
   paymentHistory: SerializedCharge[] | null
   workshopDates: SerializedWorkshopDate[]
   myWorkshopRegistrations: SerializedWorkshopRegistration[]
+  // Extra tabs rendered by the server page (online courses, policies, help)
+  extraTabs?: Array<{ id: string; label: string; content: ReactNode; badge?: number }>
+  initialTab?: string
 }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -177,9 +180,12 @@ export default function PortalTabs({
   paymentHistory,
   workshopDates,
   myWorkshopRegistrations,
+  extraTabs = [],
+  initialTab,
 }: PortalTabsProps) {
   // All hooks at the top — no code between them, no conditional hooks
-  const [activeTab,   setActiveTab]   = useState('overview')
+  const allTabs: Array<{ id: string; label: string; badge?: number }> = [...TABS, ...extraTabs]
+  const [activeTab,   setActiveTab]   = useState(() => allTabs.find(t => t.id === initialTab?.toLowerCase())?.id ?? 'overview')
   const [viewYear,    setViewYear]    = useState(() => new Date().getFullYear())
   const [viewMonth,   setViewMonth]   = useState(() => new Date().getMonth())
   const [selectedDay,   setSelectedDay]   = useState<string | null>(null)
@@ -382,33 +388,37 @@ export default function PortalTabs({
   return (
     <div>
 
-      {/* Sticky tab bar */}
-      <div
-        className="sticky z-40 bg-white shadow-sm"
-        style={{ top: 0, borderBottom: '1px solid rgba(30,53,96,0.1)' }}
-      >
-        <div className="max-w-4xl mx-auto px-6">
-          <div className="flex overflow-x-auto" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-            {TABS.map((tab) => {
-              const active = activeTab === tab.id
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className="whitespace-nowrap px-5 py-4 text-sm transition-all duration-150"
-                  style={{
-                    fontFamily: 'var(--font-montserrat), sans-serif',
-                    fontWeight: 700,
-                    color: active ? '#1E3560' : 'rgba(30,53,96,0.38)',
-                    borderBottom: active ? '2px solid #1E3560' : '2px solid transparent',
-                    background: 'none',
-                  }}
-                >
-                  {tab.label}
-                </button>
-              )
-            })}
-          </div>
+      {/* Tab bar (same style as the WDA Hub) */}
+      <div className="max-w-4xl mx-auto px-6 pt-8">
+        <div
+          className="flex gap-1.5 overflow-x-auto pb-1"
+          role="tablist"
+          aria-label="Student portal sections"
+          style={{ scrollbarWidth: 'none' }}
+        >
+          {allTabs.map((tab) => {
+            const active = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className="shrink-0 rounded-lg px-5 py-2.5 text-sm font-bold transition-all duration-150 flex items-center gap-2"
+                style={{
+                  backgroundColor: active ? '#1E3560' : 'rgba(30,53,96,0.06)',
+                  color: active ? '#ffffff' : 'rgba(30,53,96,0.6)',
+                }}
+              >
+                {tab.label}
+                {!!tab.badge && (
+                  <span className="rounded-full px-1.5 text-[11px] leading-5 min-w-5 text-center" style={{ backgroundColor: '#E67E22', color: '#fff' }}>
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            )
+          })}
         </div>
       </div>
 
@@ -1105,6 +1115,10 @@ export default function PortalTabs({
             </div>
           </div>
         )}
+
+        {extraTabs.map(t => activeTab === t.id && (
+          <div key={t.id} className="flex flex-col gap-6">{t.content}</div>
+        ))}
 
       </div>
 

@@ -74,6 +74,7 @@ export interface LearnerCourse {
   accessExpiresAt?: string
   completedAt?: string
   moodleUserId?: number
+  moodleCourseId?: number
   firstName?: string
   lastName?: string
   email: string
@@ -85,11 +86,12 @@ export interface LearnerCourse {
   // A certificate (bundle of subjects) rather than a single Professional
   // Development course. The extension and withdrawal forms are PD only for now.
   isCertificate?: boolean
-  children: Array<{ _id: string; courseName: string; status: string; accessExpiresAt?: string; completedAt?: string }>
+  children: Array<{ _id: string; courseName: string; status: string; accessExpiresAt?: string; completedAt?: string; moodleUserId?: number; moodleCourseId?: number }>
 }
 
 const COURSE_FIELDS = `
   _id, courseName, status, enrolledAt, accessExpiresAt, completedAt, moodleUserId,
+  "moodleCourseId": course->moodleCourseId,
   "firstName": student.firstName, "lastName": student.lastName,
   "email": lower(student.email), "phone": student.phone,
   "coursePrice": course->price, "accessDurationDays": course->accessDurationDays,
@@ -97,7 +99,8 @@ const COURSE_FIELDS = `
   "hasInstantExtension": defined(extensionStripeSessionId),
   "isCertificate": count(coalesce(course->includedCourses, [])) > 0,
   "children": *[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id] | order(courseName asc){
-    _id, courseName, status, accessExpiresAt, completedAt
+    _id, courseName, status, accessExpiresAt, completedAt,
+    "moodleUserId": coalesce(moodleUserId, ^.moodleUserId), "moodleCourseId": course->moodleCourseId
   }
 `
 

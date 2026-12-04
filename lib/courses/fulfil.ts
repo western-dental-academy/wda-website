@@ -228,11 +228,22 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
       You are now enrolled in <strong>${courseName}</strong>. Your access is valid until <strong>${expiryFormatted}</strong>.
     </p>
     <div style="background:#F4F7F9;border-radius:8px;padding:20px 24px;margin:0 0 20px;">
-      <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:rgba(13,59,110,0.5);">Getting Started</p>
+      <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:rgba(13,59,110,0.5);">Step 1: Log in to your course (Moodle)</p>
       <ol style="margin:0;padding-left:18px;color:#374151;font-size:14px;line-height:1.8;">
-        <li>Visit <a href="https://learn.westerndentalacademy.com" style="color:#378ADD;">learn.westerndentalacademy.com</a></li>
-        <li>You will receive a separate email from Moodle to set your password</li>
-        <li>Log in and navigate to <strong>${bundle.length > 0 ? (bundle.find(b => !b.unlockAfterId)?.title ?? courseName) : courseName}</strong> to begin</li>
+        <li>Watch for a separate email from <strong>Western Dental Academy (Moodle)</strong> about setting your password. It usually arrives within a few minutes. Check your junk or spam folder if you don't see it.</li>
+        <li>Click the link in that email and choose your password. The link expires after a short time. If it has expired, go to <a href="https://learn.westerndentalacademy.com/login/forgot_password.php" style="color:#378ADD;">learn.westerndentalacademy.com</a> and click <strong>Lost password?</strong> to get a new one.</li>
+        <li>Log in at <a href="https://learn.westerndentalacademy.com" style="color:#378ADD;">learn.westerndentalacademy.com</a> with the username shown in that email and your new password.</li>
+        <li>Open <strong>${bundle.length > 0 ? (bundle.find(b => !b.unlockAfterId)?.title ?? courseName) : courseName}</strong> under My courses to begin.</li>
+      </ol>
+    </div>
+    <div style="background:#F4F7F9;border-radius:8px;padding:20px 24px;margin:0 0 20px;">
+      <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:rgba(13,59,110,0.5);">Step 2: Set up your WDA student portal</p>
+      <p style="margin:0 0 8px;color:#374151;font-size:14px;line-height:1.6;">Your student portal is where you see your courses and access dates, request an extension, and review and acknowledge WDA's student policies, including the Academic Integrity Policy (please acknowledge it within 7 days). It has its own login, separate from Moodle.</p>
+      <ol style="margin:0;padding-left:18px;color:#374151;font-size:14px;line-height:1.8;">
+        <li>Go to <a href="https://westerndentalacademy.com/sign-up" style="color:#378ADD;">westerndentalacademy.com/sign-up</a></li>
+        <li>Create your account with this same email address: <strong>${studentEmail}</strong>. Using the same email is how we match your courses to your portal.</li>
+        <li>Enter the verification code we email you, then go to <a href="https://westerndentalacademy.com/portal" style="color:#378ADD;">westerndentalacademy.com/portal</a>. Your course is listed there.</li>
+        <li>Next time, just sign in at the same address.</li>
       </ol>
     </div>${bundleHtml}${pdRefundPolicyEmailHtml()}
     <p style="color:#374151;font-size:13px;line-height:1.6;margin:0;">

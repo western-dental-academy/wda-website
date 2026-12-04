@@ -6,9 +6,11 @@ import { getMoodleProgress, getMoodleGrades, getMoodleCourseContents, getMoodleA
 import { stripe } from '@/lib/stripe/client'
 import PortalTabs from '@/components/PortalTabs'
 import type { SerializedCharge, SerializedWorkshopDate, SerializedWorkshopRegistration } from '@/components/PortalTabs'
-import { FormsHelp, HelpCard, MyCourses, PoliciesList, PolicyNotice, type PortalFormSummary } from '@/components/portal/StudentCoursesAndPolicies'
+import { FormsHelp, HelpCard, MyCourses, PoliciesList, PolicyNotice, StudySupportCard, type PortalFormSummary } from '@/components/portal/StudentCoursesAndPolicies'
+import { Announcements, Certificates, MyEvents, Profile, Receipts } from '@/components/portal/LearnerSections'
 import PortalSectionTabs, { type PortalSection } from '@/components/portal/PortalSectionTabs'
-import { getProgressForEnrollments } from '@/lib/moodle/progress'
+import { getDetailsForEnrollments } from '@/lib/moodle/progress'
+import { getMyCertificates, getMyEvents, getMyProfile, getMyReceipts, getOnlineAnnouncements } from '@/lib/portal/learner'
 import { getFormsForEnrollments, getLearnerCourses, learnerGroups, verifiedEmails } from '@/lib/studentForms/server'
 import { policiesForLearner } from '@/lib/studentForms/policies'
 
@@ -61,7 +63,7 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
   // Online courses (PD learners), their extension / withdrawal forms, and student policies
   const learnerEmails = verifiedEmails(user)
   const pdCourses = await getLearnerCourses(learnerEmails)
-  const [pdForms, studentPolicies, pdProgress] = await Promise.all([
+  const [pdForms, studentPolicies, pdDetails, myEvents, myReceipts, myProfile, onlineAnnouncements] = await Promise.all([
     getFormsForEnrollments(pdCourses.map(c => c._id)) as Promise<PortalFormSummary[]>,
     student || pdCourses.length
       ? policiesForLearner(
@@ -72,8 +74,14 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
           learnerGroups(pdCourses),
         )
       : Promise.resolve([]),
-    getProgressForEnrollments(pdCourses),
+    getDetailsForEnrollments(pdCourses),
+    getMyEvents(learnerEmails),
+    // Program students already have Payments and Profile tabs
+    student ? Promise.resolve([]) : getMyReceipts(learnerEmails),
+    student ? Promise.resolve(null) : getMyProfile(learnerEmails),
+    student ? Promise.resolve([]) : getOnlineAnnouncements(),
   ])
+  const myCertificates = await getMyCertificates(learnerEmails, myEvents)
 
   // Stripe payment history — serialise to plain objects
   let paymentHistory: SerializedCharge[] | null = null
@@ -97,7 +105,7 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
   // Announcements, workshop dates, and this student's paid registrations
   const [announcements, workshopDates, myWorkshopRegistrations] = await Promise.all([
     client.fetch(
-      `*[_type == "announcement" && !(_id in path("drafts.**")) && active == true && (!defined(expiresAt) || expiresAt > now()) && (!defined(program) || program._ref == $programId)] | order(publishedAt desc)[0...5]{
+      `*[_type == "announcement" && !(_id in path("drafts.**")) && active == true && (!defined(expiresAt) || expiresAt > now()) && (!defined(program) || program._ref == $programId) && coalesce(audience, "all") in ["all", "program"]] | order(publishedAt desc)[0...5]{
         _id, title, message, type, publishedAt
       }`,
       { programId: student?.program?._id ?? '' }
@@ -169,31 +177,48 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
   const policiesDue = studentPolicies.filter(p => p.requiresAcknowledgement && !p.acknowledgedAt).length
   const hasPd = pdCourses.some(c => !c.isCertificate)
   const hasCertificate = pdCourses.some(c => c.isCertificate)
+  const isLearner = pdCourses.length > 0 || myEvents.length > 0 || myReceipts.length > 0
   const coursesTab: PortalSection = {
     id: 'courses',
     label: student ? 'Online Courses' : 'My Courses',
-    content: <MyCourses courses={pdCourses} forms={pdForms} progress={pdProgress} extensionNotice={extension === 'expired'} />,
+    content: (
+      <>
+        {!student && <Announcements items={onlineAnnouncements} />}
+        <MyCourses courses={pdCourses} forms={pdForms} details={pdDetails} extensionNotice={extension === 'expired'} />
+      </>
+    ),
   }
+  const eventsTab: PortalSection = { id: 'events', label: 'My Events', content: <MyEvents events={myEvents} /> }
+  const certificatesTab: PortalSection = { id: 'certificates', label: 'Certificates', content: <Certificates items={myCertificates} /> }
+  const receiptsTab: PortalSection = { id: 'receipts', label: 'Receipts', content: <Receipts items={myReceipts} /> }
   const policiesTab: PortalSection = {
     id: 'policies',
     label: 'Policies',
     badge: policiesDue,
     content: <PoliciesList policies={studentPolicies} showEmpty />,
   }
+  const profileTab: PortalSection | null = myProfile
+    ? { id: 'profile', label: 'Profile', content: <Profile profile={myProfile} /> }
+    : null
   const helpTab: PortalSection = {
     id: 'help',
-    label: 'Forms & Help',
+    label: 'Help',
     content: (
       <>
         {pdCourses.length > 0 && <FormsHelp hasPd={hasPd} hasCertificate={hasCertificate} />}
+        <StudySupportCard />
         <HelpCard />
       </>
     ),
   }
   const learnerSections: PortalSection[] = [
     ...(pdCourses.length ? [coursesTab] : []),
+    ...(myEvents.length ? [eventsTab] : []),
+    ...(pdCourses.length || myCertificates.length ? [certificatesTab] : []),
+    ...(!student && isLearner ? [receiptsTab] : []),
     ...(student || pdCourses.length || studentPolicies.length ? [policiesTab] : []),
-    ...(student || pdCourses.length ? [helpTab] : []),
+    ...(!student && profileTab ? [profileTab] : []),
+    ...(student || isLearner ? [helpTab] : []),
   ]
 
   return (

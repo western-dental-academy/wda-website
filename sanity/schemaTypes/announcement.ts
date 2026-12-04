@@ -34,11 +34,26 @@ export default defineType({
       initialValue: 'info',
     }),
     defineField({
+      name: 'audience',
+      title: 'Show To',
+      type: 'string',
+      options: {
+        list: [
+          { title: 'All students and learners', value: 'all' },
+          { title: 'Program students only', value: 'program' },
+          { title: 'Online course learners only', value: 'online' },
+        ],
+        layout: 'radio',
+      },
+      initialValue: 'all',
+      description: 'Where this shows in the student portal',
+    }),
+    defineField({
       name: 'program',
       title: 'Programme',
       type: 'reference',
       to: [{ type: 'program' }],
-      description: 'Leave blank to show to all students',
+      description: 'Program students only: leave blank to show to all programs',
     }),
     defineField({
       name: 'active',

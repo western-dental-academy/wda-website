@@ -49,6 +49,7 @@ export default function AdminAnnouncements({ initialAnnouncements, programmes }:
   const [message, setMessage] = useState('')
   const [type, setType] = useState('info')
   const [programId, setProgramId] = useState('')
+  const [audience, setAudience] = useState('all')
   const [expiresAt, setExpiresAt] = useState('')
 
   const resetForm = () => {
@@ -56,6 +57,7 @@ export default function AdminAnnouncements({ initialAnnouncements, programmes }:
     setMessage('')
     setType('info')
     setProgramId('')
+    setAudience('all')
     setExpiresAt('')
     setFormError(null)
     setShowForm(false)
@@ -75,7 +77,8 @@ export default function AdminAnnouncements({ initialAnnouncements, programmes }:
           title,
           message,
           type,
-          programId: programId || undefined,
+          programId: audience === 'online' ? undefined : programId || undefined,
+          audience,
           expiresAt: expiresAt || undefined,
         }),
       })
@@ -181,9 +184,20 @@ export default function AdminAnnouncements({ initialAnnouncements, programmes }:
 
               <div>
                 <label className="block text-xs font-semibold mb-1" style={{ color: 'rgba(30,53,96,0.6)' }}>
+                  Show To
+                </label>
+                <select value={audience} onChange={e => setAudience(e.target.value)} style={inputStyle}>
+                  <option value="all">Everyone (program students and online learners)</option>
+                  <option value="program">Program students only</option>
+                  <option value="online">Online course learners only (portal only, no email)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1" style={{ color: 'rgba(30,53,96,0.6)' }}>
                   Programme
                 </label>
-                <select value={programId} onChange={e => setProgramId(e.target.value)} style={inputStyle}>
+                <select value={programId} onChange={e => setProgramId(e.target.value)} style={inputStyle} disabled={audience === 'online'}>
                   <option value="">All Students</option>
                   {programmes.map(p => (
                     <option key={p._id} value={p._id}>{p.title}</option>

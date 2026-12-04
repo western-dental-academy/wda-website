@@ -2,7 +2,7 @@ import Link from 'next/link'
 import PolicyAckButton from './PolicyAckButton'
 import type { LearnerCourse } from '@/lib/studentForms/server'
 import type { PolicyWithStatus } from '@/lib/studentForms/policies'
-import type { CourseProgress } from '@/lib/moodle/progress'
+import type { CourseDetails, CourseGrade } from '@/lib/moodle/progress'
 import { DEFAULT_ACK_TEXT } from '@/lib/studentForms/policies'
 import {
   FORM_TITLES,
@@ -101,21 +101,39 @@ function ProgressBar({ pct, label, small }: { pct: number; label?: string; small
   )
 }
 
-function progressFor(id: string, status: string, progress: Record<string, CourseProgress>): number | null {
+function progressFor(id: string, status: string, details: Record<string, CourseDetails>): number | null {
   if (status === 'completed') return 100
-  return progress[id]?.pct ?? null
+  return details[id]?.progress?.pct ?? null
+}
+
+function GradesList({ grades, title }: { grades: CourseGrade[]; title?: string }) {
+  return (
+    <div className="mt-2">
+      {title && <p className="text-xs font-semibold text-[#1E3560] mb-1">{title}</p>}
+      <ul className="divide-y divide-[rgba(30,53,96,0.08)] rounded-lg bg-white" style={{ border: CARD_BORDER }}>
+        {grades.map((g, i) => (
+          <li key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+            <span style={{ color: 'rgba(43,48,58,0.8)' }}>{g.name}</span>
+            <span className="font-bold shrink-0" style={{ color: g.pct === undefined ? 'rgba(43,48,58,0.45)' : g.pct >= 70 ? '#16a34a' : '#E67E22' }}>
+              {g.grade}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 export function MyCourses({
   courses,
   forms,
   extensionNotice,
-  progress = {},
+  details = {},
 }: {
   courses: LearnerCourse[]
   forms: PortalFormSummary[]
   extensionNotice?: boolean
-  progress?: Record<string, CourseProgress>
+  details?: Record<string, CourseDetails>
 }) {
   if (!courses.length) return null
   return (
@@ -137,7 +155,11 @@ export function MyCourses({
           const done = c.status === 'completed' || c.status === 'suspended'
           const openExt = mine.some(f => f.formType === 'extension' && OPEN.includes(f.status))
           const openWd = mine.some(f => f.formType === 'withdrawal' && OPEN.includes(f.status))
-          const overallPct = progressFor(c._id, c.status, progress)
+          const overallPct = progressFor(c._id, c.status, details)
+          const d = details[c._id]
+          const gradeGroups = c.children.length
+            ? c.children.filter(ch => details[ch._id]?.grades?.length).map(ch => ({ title: ch.courseName, grades: details[ch._id].grades! }))
+            : d?.grades?.length ? [{ title: undefined, grades: d.grades }] : []
           return (
             <div key={c._id} className="rounded-xl p-5" style={{ backgroundColor: '#F4F7F9' }}>
               <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -155,16 +177,21 @@ export function MyCourses({
               {overallPct !== null && (
                 <ProgressBar pct={overallPct} label={c.children.length ? 'Overall progress' : 'Course progress'} />
               )}
-              {overallPct !== null && !!progress[c._id]?.total && !c.children.length && (
+              {overallPct !== null && !!d?.progress?.total && !c.children.length && (
                 <p className="text-xs mt-1" style={{ color: 'rgba(43,48,58,0.55)' }}>
-                  {progress[c._id].completed} of {progress[c._id].total} activities complete
+                  {d.progress.completed} of {d.progress.total} activities complete
+                </p>
+              )}
+              {d?.next && c.status !== 'completed' && !expired && (
+                <p className="text-xs mt-1" style={{ color: 'rgba(43,48,58,0.65)' }}>
+                  <strong className="text-[#1E3560]">Next up:</strong> {d.next.name}
                 </p>
               )}
 
               {c.children.length > 0 && (
                 <ul className="mt-4 text-xs space-y-3" style={{ color: 'rgba(43,48,58,0.7)' }}>
                   {c.children.map(ch => {
-                    const chPct = progressFor(ch._id, ch.status, progress)
+                    const chPct = progressFor(ch._id, ch.status, details)
                     const chLabel = ch.status === 'completed' ? 'Completed' : (COURSE_STATUS[ch.status]?.label ?? ch.status)
                     return (
                       <li key={ch._id}>
@@ -175,6 +202,13 @@ export function MyCourses({
                     )
                   })}
                 </ul>
+              )}
+
+              {gradeGroups.length > 0 && (
+                <details className="mt-4">
+                  <summary className="text-xs font-bold cursor-pointer" style={{ color: '#378ADD' }}>Quiz and test scores</summary>
+                  {gradeGroups.map((g, i) => <GradesList key={i} title={g.title} grades={g.grades} />)}
+                </details>
               )}
 
               {mine.length > 0 && (
@@ -199,13 +233,14 @@ export function MyCourses({
               <div className="mt-4 flex flex-wrap gap-2">
                 {!done && !expired && c.status !== 'locked' && (
                   <a
-                    href="https://learn.westerndentalacademy.com"
+                    href={d?.next && c.status !== 'completed' ? d.next.url : 'https://learn.westerndentalacademy.com'}
+                    title={d?.next ? `Next: ${d.next.name}` : undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs font-bold px-3 py-2 rounded-lg text-white"
                     style={{ backgroundColor: '#0D3B6E' }}
                   >
-                    Open in Moodle →
+                    {d?.next && c.status !== 'completed' ? 'Continue where you left off →' : 'Open in Moodle →'}
                   </a>
                 )}
                 {!done && c.isCertificate && (
@@ -323,6 +358,39 @@ export function HelpCard() {
         <li><strong className="text-[#1E3560]">Moodle:</strong> <a href="https://learn.westerndentalacademy.com" target="_blank" rel="noopener noreferrer" className="underline">learn.westerndentalacademy.com</a></li>
         <li><strong className="text-[#1E3560]">Common questions:</strong> <Link href="/contact" className="underline">see our FAQs</Link></li>
       </ul>
+    </div>
+  )
+}
+
+export function StudySupportCard() {
+  return (
+    <div className={CARD} style={{ border: CARD_BORDER }}>
+      <h2 className={`${H2} mb-4`} style={montserrat}>Study Support</h2>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-xl p-5" style={{ backgroundColor: '#F4F7F9' }}>
+          <p className="font-semibold text-[#1E3560] mb-1">Tutoring and coaching</p>
+          <p className="text-sm mb-3" style={{ color: 'rgba(43,48,58,0.65)' }}>
+            One-on-one help with your dental assisting studies, or coaching for new grads. $50 per hour.
+          </p>
+          <Link href="/tutoring" className="text-xs font-bold px-3 py-2 rounded-lg text-white inline-block" style={{ backgroundColor: '#E67E22' }}>
+            Book a session
+          </Link>
+        </div>
+        <div className="rounded-xl p-5" style={{ backgroundColor: '#F4F7F9' }}>
+          <p className="font-semibold text-[#1E3560] mb-1">Moodle help</p>
+          <p className="text-sm mb-3" style={{ color: 'rgba(43,48,58,0.65)' }}>
+            Your coursework is in Moodle. Sign in with the login details from your enrolment email.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a href="https://learn.westerndentalacademy.com" target="_blank" rel="noopener noreferrer" className="text-xs font-bold px-3 py-2 rounded-lg text-white" style={{ backgroundColor: '#0D3B6E' }}>
+              Open Moodle
+            </a>
+            <a href="https://learn.westerndentalacademy.com/login/forgot_password.php" target="_blank" rel="noopener noreferrer" className="text-xs font-semibold px-3 py-2 rounded-lg bg-white" style={{ color: '#1E3560', border: CARD_BORDER }}>
+              Forgot password
+            </a>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

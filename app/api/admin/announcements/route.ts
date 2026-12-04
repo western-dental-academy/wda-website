@@ -57,9 +57,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  const { title, message, type, programId, expiresAt } = body as {
-    title?: string; message?: string; type?: string; programId?: string; expiresAt?: string
+  const { title, message, type, programId, expiresAt, audience } = body as {
+    title?: string; message?: string; type?: string; programId?: string; expiresAt?: string; audience?: string
   }
+  const resolvedAudience = audience === 'program' || audience === 'online' ? audience : 'all'
 
   if (!title?.trim()) return NextResponse.json({ error: 'Title is required' }, { status: 400 })
   if (!message?.trim()) return NextResponse.json({ error: 'Message is required' }, { status: 400 })
@@ -72,10 +73,12 @@ export async function POST(req: NextRequest) {
     message: message.trim(),
     type: resolvedType,
     active: true,
+    audience: resolvedAudience,
     publishedAt: new Date().toISOString(),
   }
 
-  if (programId) doc.program = { _type: 'reference', _ref: programId }
+  // A programme only applies to program students
+  if (programId && resolvedAudience !== 'online') doc.program = { _type: 'reference', _ref: programId }
   if (expiresAt) doc.expiresAt = new Date(expiresAt).toISOString()
 
   let created: Awaited<ReturnType<typeof client.create>>
@@ -90,7 +93,8 @@ export async function POST(req: NextRequest) {
     ? `&& program._ref == "${programId}"`
     : ''
 
-  const students = await client.fetch<{ firstName: string; email: string }[]>(
+  // Program students are emailed; online-only announcements show in the portal only
+  const students = resolvedAudience === 'online' ? [] : await client.fetch<{ firstName: string; email: string }[]>(
     `*[_type == "student" && !(_id in path("drafts.**")) && (status == "accepted" || status == "enrolled") ${programFilter}]{
       firstName, email
     }`

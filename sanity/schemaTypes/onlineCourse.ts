@@ -65,6 +65,12 @@ export default defineType({
       validation: Rule => Rule.required().min(0),
     }),
     defineField({
+      name: 'hasPractical',
+      title: 'Has In-Person Practical',
+      type: 'boolean',
+      description: 'When on, the Courses tab shows "Online Theory · Hands-on Practical" under the price instead of hours and access days',
+    }),
+    defineField({
       name: 'priceNote',
       title: 'Price Note',
       type: 'string',

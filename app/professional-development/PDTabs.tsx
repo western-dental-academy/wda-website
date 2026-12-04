@@ -37,6 +37,7 @@ interface OnlineCourse {
   price: number;
   priceNote?: string;
   details?: string[];
+  hasPractical?: boolean;
   accessDurationDays?: number;
   hours?: number;
   imageUrl?: string;
@@ -796,7 +797,19 @@ function OnlineCourseCard({ course, index }: { course: OnlineCourse; index: numb
             <span className="text-sm font-bold" style={{ color: "#E67E22" }}>
               ${course.price.toLocaleString("en-CA")} CAD{course.priceNote ? ` ${course.priceNote}` : ""}
             </span>
-            {course.hours != null && (
+            {course.hasPractical && (
+              <>
+                <span className="text-xs" style={{ color: "rgba(30,53,96,0.25)" }}>·</span>
+                <span className="text-xs" style={{ color: "rgba(43,48,58,0.5)" }}>
+                  Online Theory
+                </span>
+                <span className="text-xs" style={{ color: "rgba(30,53,96,0.25)" }}>·</span>
+                <span className="text-xs" style={{ color: "rgba(43,48,58,0.5)" }}>
+                  Hands-on Practical
+                </span>
+              </>
+            )}
+            {!course.hasPractical && course.hours != null && (
               <>
                 <span className="text-xs" style={{ color: "rgba(30,53,96,0.25)" }}>·</span>
                 <span className="text-xs" style={{ color: "rgba(43,48,58,0.5)" }}>
@@ -804,7 +817,7 @@ function OnlineCourseCard({ course, index }: { course: OnlineCourse; index: numb
                 </span>
               </>
             )}
-            {course.accessDurationDays != null && (
+            {!course.hasPractical && course.accessDurationDays != null && (
               <>
                 <span className="text-xs" style={{ color: "rgba(30,53,96,0.25)" }}>·</span>
                 <span className="text-xs" style={{ color: "rgba(43,48,58,0.5)" }}>

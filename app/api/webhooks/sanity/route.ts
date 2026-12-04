@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createClient } from '@sanity/client'
 import { moodleRequest, createMoodleUser, enrolMoodleUser, updateMoodleUser, addUserToMoodleCohort } from '@/lib/moodle/client'
+import { baseMoodleUsername, pickFreeMoodleUsername } from '@/lib/moodle/username'
 import { isValidSignature, SIGNATURE_HEADER_NAME } from '@sanity/webhook'
 import { Resend } from 'resend'
 import { createClerkClient } from '@clerk/backend'
@@ -219,9 +220,15 @@ const tuitionAmount = programDoc?.tuitionAmount ?? null
         if (existingMoodleUsers?.users?.length > 0) {
           resolvedId = existingMoodleUsers.users[0].id
         } else {
-          const username = email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '')
+          const username = await pickFreeMoodleUsername(
+            baseMoodleUsername(firstName ?? '', lastName ?? '', email),
+            async (u) => ((await moodleRequest('core_user_get_users', {
+              'criteria[0][key]': 'username',
+              'criteria[0][value]': u,
+            }))?.users?.length ?? 0) > 0,
+          )
           const newUsers = await createMoodleUser({
-            username: `${username}_${Date.now()}`,
+            username,
             password: `Wda${Date.now()}!`,
             firstname: firstName,
             lastname: lastName,

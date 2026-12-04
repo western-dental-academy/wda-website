@@ -1,3 +1,5 @@
+import { baseMoodleUsername, pickFreeMoodleUsername } from '@/lib/moodle/username'
+
 const MOODLE_URL = 'https://learn.westerndentalacademy.com/webservice/rest/server.php'
 const STUDENT_ROLE_ID = 5
 
@@ -32,12 +34,12 @@ async function moodlePost(wsfunction: string, params: Record<string, string>): P
   return data
 }
 
-function moodleUsername(email: string): string {
-  return email
-    .toLowerCase()
-    .replace(/@/, '.')
-    .replace(/[^a-z0-9._-]/g, '')
-    .substring(0, 100)
+async function moodleUsernameTaken(username: string): Promise<boolean> {
+  const found = await moodlePost('core_user_get_users', {
+    'criteria[0][key]': 'username',
+    'criteria[0][value]': username,
+  }) as { users?: Array<{ id: number }> }
+  return (found.users?.length ?? 0) > 0
 }
 
 function generatePassword(): string {
@@ -53,19 +55,22 @@ export async function getOrCreateMoodleUser(
   email: string,
   firstName: string,
   lastName: string
-): Promise<number> {
-  // Try to find existing user by email
+): Promise<{ id: number; username: string }> {
+  // Try to find existing user by email (existing accounts keep their username)
   const existing = await moodlePost('core_user_get_users', {
     'criteria[0][key]': 'email',
     'criteria[0][value]': email,
-  }) as { users: Array<{ id: number }> }
+  }) as { users: Array<{ id: number; username: string }> }
 
   if (existing.users && existing.users.length > 0) {
-    return existing.users[0].id
+    return { id: existing.users[0].id, username: existing.users[0].username }
   }
 
-  // Create new user
-  const username = moodleUsername(email)
+  // Create new user: first initial + last name, with a number if taken
+  const username = await pickFreeMoodleUsername(
+    baseMoodleUsername(firstName, lastName, email),
+    moodleUsernameTaken,
+  )
   const created = await moodlePost('core_user_create_users', {
     'users[0][username]': username,
     'users[0][password]': generatePassword(),
@@ -88,7 +93,7 @@ export async function getOrCreateMoodleUser(
     // Non-fatal — learner can use "Forgot Password" on Moodle
   }
 
-  return created[0].id
+  return { id: created[0].id, username }
 }
 
 export async function enrollUserInCourse(

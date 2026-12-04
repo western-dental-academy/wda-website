@@ -123,8 +123,11 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
 
     // Moodle enrollment
     let moodleUserId: number | null = null
+    let moodleUsername: string | null = null
     try {
-      moodleUserId = await getOrCreateMoodleUser(studentEmail, studentFirstName, studentLastName)
+      const moodleUser = await getOrCreateMoodleUser(studentEmail, studentFirstName, studentLastName)
+      moodleUserId = moodleUser.id
+      moodleUsername = moodleUser.username
       if (bundle.length === 0) await enrollUserInCourse(moodleUserId, moodleCourseId, expiry)
     } catch (err) {
       console.error('Moodle enrollment error:', err)
@@ -232,7 +235,7 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
       <ol style="margin:0;padding-left:18px;color:#374151;font-size:14px;line-height:1.8;">
         <li>Watch for a separate email from <strong>Western Dental Academy (Moodle)</strong> about setting your password. It usually arrives within a few minutes. Check your junk or spam folder if you don't see it.</li>
         <li>Click the link in that email and choose your password. The link expires after a short time. If it has expired, go to <a href="https://learn.westerndentalacademy.com/login/forgot_password.php" style="color:#378ADD;">learn.westerndentalacademy.com</a> and click <strong>Lost password?</strong> to get a new one.</li>
-        <li>Log in at <a href="https://learn.westerndentalacademy.com" style="color:#378ADD;">learn.westerndentalacademy.com</a> with the username shown in that email and your new password.</li>
+        <li>Log in at <a href="https://learn.westerndentalacademy.com" style="color:#378ADD;">learn.westerndentalacademy.com</a> with ${moodleUsername ? `your username <strong>${moodleUsername}</strong>` : 'the username shown in that email'} and your new password.</li>
         <li>Open <strong>${bundle.length > 0 ? (bundle.find(b => !b.unlockAfterId)?.title ?? courseName) : courseName}</strong> under My courses to begin.</li>
       </ol>
     </div>

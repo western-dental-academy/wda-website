@@ -50,6 +50,7 @@ export default defineType({
           { title: 'Ergonomics & Career Longevity Workshop', value: 'Ergonomics & Career Longevity Workshop' },
           { title: 'Inventory & Supply Management Workshop', value: 'Inventory & Supply Management Workshop' },
           { title: 'Renewal Wellness', value: 'Renewal Wellness' },
+          { title: 'Beyond the Clinic: Financial Foundations for Dental Professionals', value: 'Beyond the Clinic: Financial Foundations for Dental Professionals' },
         ],
       },
       validation: Rule => Rule.required(),
@@ -150,6 +151,12 @@ export default defineType({
       name: 'feedbackSubmittedAt',
       title: 'Feedback Submitted At',
       type: 'datetime',
+    }),
+    defineField({
+      name: 'price',
+      title: 'Price Charged (CAD)',
+      type: 'number',
+      description: 'What this registration cost before any gift certificate or referral code. A session included free in a series bundle shows 0.',
     }),
     defineField({
       name: 'deliveryMethod',

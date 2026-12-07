@@ -42,6 +42,13 @@ export default defineType({
       initialValue: false,
     }),
     defineField({
+      name: 'virtualOnly',
+      title: 'Online Only (Teams webinar, no in-person seats)',
+      type: 'boolean',
+      description: 'Registrants are signed up as virtual attendees and get their Teams join link by email. Set the price in In-Person Price.',
+      initialValue: false,
+    }),
+    defineField({
       name: 'virtualPrice',
       title: 'Virtual Price (CAD)',
       type: 'number',

@@ -84,4 +84,14 @@ export const OFFERING_METADATA: Record<string, {
       'Identify roles and responsibilities in emergency situations to reduce liability in practice',
     ],
   },
+  // One-hour evening webinar per session (each session is its own workshop date)
+  'Beyond the Clinic: Financial Foundations for Dental Professionals': {
+    hours: 1,
+    delivery: 'Online',
+    learningObjectives: [
+      'Describe practical steps for saving, investing and planning for retirement',
+      'Explain how workplace benefits, life insurance and disability insurance protect income and family',
+      'Identify the estate planning documents every adult should have in place',
+    ],
+  },
 }

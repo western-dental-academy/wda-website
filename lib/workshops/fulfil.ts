@@ -5,6 +5,7 @@ import { createClient } from "@sanity/client";
 import { Resend } from "resend";
 import { rewardReferrer } from "@/lib/referrals";
 import { registerTeamsWebinarAttendee } from "@/lib/microsoft-graph";
+import { BEYOND_THE_CLINIC, WORKSHOP_SERIES } from "@/lib/workshops/series";
 import { workshopInstructions } from "@/lib/workshops/emails";
 import { runWorkshopReminders } from "@/lib/workshops/reminders";
 import { sendWelcomeEmail } from '@/lib/newsletter/send';
@@ -32,6 +33,7 @@ export interface RegistrationRecord {
   deliveryMethod?: string;
   newsletterOptIn?: boolean;
   confirmationSentAt?: string;
+  price?: number;
 }
 
 function confirmationEmailHtml(
@@ -348,11 +350,13 @@ export async function sendRegistrationFollowUps(
       "Ergonomics in Healthcare: Neck and Shoulders": 40,
       "National Board Guided Practice Workshop": 750,
       "Renewal Wellness": 129,
+      [BEYOND_THE_CLINIC]: WORKSHOP_SERIES[BEYOND_THE_CLINIC].sessionPrice,
     };
     const receiptRows = registrations.map(r => {
       const isVirtual = r.deliveryMethod === 'virtual';
       const vp = r.workshopDateId ? virtualPriceMap[r.workshopDateId] : null;
-      const price = isVirtual && vp != null ? vp : (basePrices[r.workshop] ?? 0);
+      // The price stored at checkout wins (it knows about series bundles)
+      const price = typeof r.price === "number" ? r.price : isVirtual && vp != null ? vp : (basePrices[r.workshop] ?? 0);
       return {
         name: `${r.firstName} ${r.lastName}`,
         workshop: r.workshop,
@@ -402,7 +406,7 @@ export async function fulfilWorkshopCheckout(
 
   const idList = ids.map(id => `"${id}"`).join(",");
   const registrations = await sanity.fetch<RegistrationRecord[]>(
-    `*[_id in [${idList}]]{ _id, firstName, lastName, email, workshop, workshopDateId, stripePaymentStatus, preferredDate, deliveryMethod, newsletterOptIn }`,
+    `*[_id in [${idList}]]{ _id, firstName, lastName, email, workshop, workshopDateId, stripePaymentStatus, preferredDate, deliveryMethod, newsletterOptIn, price }`,
   );
 
   if (registrations.length > 0 && registrations[0].stripePaymentStatus === "paid") {

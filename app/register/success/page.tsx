@@ -36,7 +36,7 @@ export default async function SuccessPage({
     try {
       const idList = ids.map(id => `"${id}"`).join(",");
       registrations = await sanity.fetch<RegistrationRecord[]>(
-        `*[_id in [${idList}]]{ _id, firstName, lastName, email, workshop, workshopDateId, stripePaymentStatus, preferredDate, deliveryMethod, newsletterOptIn, confirmationSentAt }`,
+        `*[_id in [${idList}]]{ _id, firstName, lastName, email, workshop, workshopDateId, stripePaymentStatus, preferredDate, deliveryMethod, newsletterOptIn, confirmationSentAt, price }`,
       );
       confirmed = true;
 

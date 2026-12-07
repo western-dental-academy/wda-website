@@ -4,6 +4,7 @@ import { cleanReferrerEmail } from '@/lib/referrals'
 import { createClient } from '@sanity/client'
 import { createCheckout, type CheckoutLineItem } from '@/lib/payments/checkout'
 import { SHOW_NDAEB_CONTENT, NDAEB_WORKSHOP_NAME } from '@/lib/featureFlags'
+import { applySeriesBundles, BEYOND_THE_CLINIC, WORKSHOP_SERIES } from '@/lib/workshops/series'
 
 interface CartItemPayload {
   id: string
@@ -49,6 +50,7 @@ const WORKSHOP_PRICES: Record<string, number> = {
   'Ergonomics in Healthcare: Neck and Shoulders': 40,
   'National Board Guided Practice Workshop': 750,
   'Renewal Wellness': 129,
+  [BEYOND_THE_CLINIC]: WORKSHOP_SERIES[BEYOND_THE_CLINIC].sessionPrice,
 }
 
 export async function POST(req: NextRequest) {
@@ -72,6 +74,21 @@ export async function POST(req: NextRequest) {
       if (!item.email?.trim())     return Response.json({ error: 'Email is required for all registrants' }, { status: 400 })
       if (!item.workshopName)      return Response.json({ error: 'Workshop selection is required for all registrants' }, { status: 400 })
       if (!SHOW_NDAEB_CONTENT && item.workshopName === NDAEB_WORKSHOP_NAME) return Response.json({ error: 'This workshop is not currently open for registration.' }, { status: 400 })
+    }
+
+    // Online-only offerings (Teams webinars) are always virtual, whatever the browser sent
+    const datedIds = [...new Set(items.map(i => i.workshopDateId).filter(Boolean))]
+    if (datedIds.length) {
+      const virtualOnlyIds = new Set(await client.fetch<string[]>(
+        `*[_type == "workshopDate" && _id in $ids && offering->virtualOnly == true]._id`,
+        { ids: datedIds },
+      ))
+      for (const item of items) {
+        if (virtualOnlyIds.has(item.workshopDateId)) {
+          item.deliveryMethod = 'virtual'
+          item.dietaryRestrictions = undefined
+        }
+      }
     }
 
     // Duplicate registration check — block same email + same workshopDateId
@@ -138,6 +155,30 @@ export async function POST(req: NextRequest) {
         : [],
     )
 
+    // Server-side prices: base price by workshop, virtual price from the offering
+    const virtualDateIds = [...new Set(items.filter(i => i.deliveryMethod === 'virtual' && i.workshopDateId).map(i => i.workshopDateId))]
+    const virtualPrices = new Map<string, number | null>(
+      virtualDateIds.length
+        ? (await client.fetch<{ _id: string; virtualPrice: number | null }[]>(
+            `*[_type == "workshopDate" && _id in $ids]{ _id, "virtualPrice": offering->virtualPrice }`,
+            { ids: virtualDateIds },
+          )).map(d => [d._id, d.virtualPrice])
+        : [],
+    )
+    for (const item of items) {
+      const vp = item.deliveryMethod === 'virtual' && item.workshopDateId ? virtualPrices.get(item.workshopDateId) : null
+      const serverPrice = vp != null ? vp : WORKSHOP_PRICES[item.workshopName]
+      if (serverPrice == null) {
+        return Response.json({ error: `Unknown workshop: ${item.workshopName}` }, { status: 400 })
+      }
+      if (item.price !== serverPrice) {
+        console.warn(`Workshop price mismatch for ${item.workshopName}: cart ${item.price}, server ${serverPrice}`)
+      }
+      item.price = serverPrice
+    }
+    // Series bundles (e.g. all 3 Beyond the Clinic sessions for $50)
+    const bundles = applySeriesBundles(items)
+
     // Create Sanity registrations (unpaid)
     const now = new Date().toISOString()
     const registrationIds: string[] = []
@@ -159,6 +200,7 @@ export async function POST(req: NextRequest) {
         feedbackShareConsent: item.feedbackShareConsent === true,
         newsletterOptIn: item.newsletterOptIn === true,
         deliveryMethod: item.deliveryMethod,
+        price: item.price,
         dietaryRestrictions: item.dietaryRestrictions?.trim() || undefined,
         ...(item.officeId && validOfficeIds.has(item.officeId)
           ? { office: { _type: 'reference', _ref: item.officeId }, officeSource: 'self-reported' }
@@ -172,28 +214,6 @@ export async function POST(req: NextRequest) {
       } as { _type: string; [key: string]: unknown })
 
       registrationIds.push(doc._id)
-    }
-
-    // Server-side prices: base price by workshop, virtual price from the offering
-    const virtualDateIds = [...new Set(items.filter(i => i.deliveryMethod === 'virtual' && i.workshopDateId).map(i => i.workshopDateId))]
-    const virtualPrices = new Map<string, number | null>(
-      virtualDateIds.length
-        ? (await client.fetch<{ _id: string; virtualPrice: number | null }[]>(
-            `*[_type == "workshopDate" && _id in $ids]{ _id, "virtualPrice": offering->virtualPrice }`,
-            { ids: virtualDateIds },
-          )).map(d => [d._id, d.virtualPrice])
-        : [],
-    )
-    for (const item of items) {
-      const vp = item.deliveryMethod === 'virtual' && item.workshopDateId ? virtualPrices.get(item.workshopDateId) : null
-      const serverPrice = vp != null ? vp : WORKSHOP_PRICES[item.workshopName]
-      if (serverPrice == null) {
-        return Response.json({ error: `Unknown workshop: ${item.workshopName}` }, { status: 400 })
-      }
-      if (item.price !== serverPrice) {
-        console.warn(`Workshop price mismatch for ${item.workshopName}: cart ${item.price}, server ${serverPrice}`)
-      }
-      item.price = serverPrice
     }
 
     // Pricing
@@ -306,7 +326,16 @@ export async function POST(req: NextRequest) {
         amountCents: remainingCents,
       })
     } else {
-      items.forEach(item => {
+      const bundledItems = new Set([...bundles.values()].flat())
+      for (const group of bundles.values()) {
+        const first = group[0]
+        lineItems.push({
+          name: `${first.workshopName} — ${WORKSHOP_SERIES[first.workshopName].bundleLabel} — ${first.firstName} ${first.lastName} (Virtual)`,
+          description: 'Western Dental Academy — Workshop Registration',
+          amountCents: group.reduce((sum, i) => sum + Math.round(i.price * 100), 0),
+        })
+      }
+      items.filter(item => !bundledItems.has(item)).forEach(item => {
         lineItems.push({
           name: `${item.workshopName} — ${item.firstName} ${item.lastName} (${item.deliveryMethod === 'virtual' ? 'Virtual' : 'In-Person'})`,
           description: 'Western Dental Academy — Workshop Registration',

@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import OfficePicker, { type OfficeValue } from "@/components/OfficePicker";
 import { REFERRAL_MAX_DISCOUNT } from "@/lib/giftCertificates";
 import { SHOW_NDAEB_CONTENT, NDAEB_WORKSHOP_NAME } from "@/lib/featureFlags";
+import { ALL_SESSIONS_VALUE, BEYOND_THE_CLINIC, WORKSHOP_SERIES } from "@/lib/workshops/series";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -34,6 +35,7 @@ interface WorkshopDate {
   isFull: boolean;
   category: string;
   hasVirtualOption?: boolean;
+  virtualOnly?: boolean;
   virtualPrice?: number;
   includesFood?: boolean;
 }
@@ -46,6 +48,7 @@ const WORKSHOP_PRICES: Record<string, number> = {
   "Ergonomics in Healthcare: Neck and Shoulders": 40,
   "National Board Guided Practice Workshop": 750,
   "Renewal Wellness": 129,
+  [BEYOND_THE_CLINIC]: WORKSHOP_SERIES[BEYOND_THE_CLINIC].sessionPrice,
 };
 
 const WORKSHOP_OPTIONS = Object.keys(WORKSHOP_PRICES).filter(label => SHOW_NDAEB_CONTENT || label !== NDAEB_WORKSHOP_NAME).map(label => ({
@@ -181,9 +184,11 @@ function WorkshopRegisterFormInner() {
   const [onlineCourses, setOnlineCourses] = useState<Array<{ _id: string; title: string; price: number; moodleCourseId: number; accessDurationDays: number; hours: number }>>([]);
 
   useEffect(() => {
-    if (didAutoselect.current) return;
-    setDeliveryMethod('in-person');
-  }, [form.workshopDateId]);
+    // Online-only events (Teams webinars) are always virtual
+    const virtualOnly = workshopDates.some(d => d.workshop === form.workshop && d.virtualOnly);
+    if (didAutoselect.current && !virtualOnly) return;
+    setDeliveryMethod(virtualOnly ? 'virtual' : 'in-person');
+  }, [form.workshopDateId, form.workshop, workshopDates]);
 
   useEffect(() => {
     fetch("/api/workshops/dates")
@@ -280,6 +285,11 @@ function WorkshopRegisterFormInner() {
   });
 
   const hasDates = availableDates.length > 0;
+  // Series sold per session or as a bundle; the bundle shows only while every session is still upcoming
+  const series = WORKSHOP_SERIES[form.workshop];
+  const bundleAvailable = !!series && availableDates.filter(d => !d.isFull).length >= series.sessions;
+  const isBundle = bundleAvailable && form.workshopDateId === ALL_SESSIONS_VALUE;
+  const offeringVirtualOnly = availableDates.some(d => d.virtualOnly);
   const isNationalBoard = form.workshop.includes("National Board");
   const selectedDateObj = workshopDates.find(d => d.id === form.workshopDateId);
   const isOnlineCourse = selectedCategory === 'course';
@@ -329,7 +339,7 @@ function WorkshopRegisterFormInner() {
 
   // Returns true when the chosen date is full (switches the form to waitlist mode).
   async function checkCapacity(): Promise<boolean> {
-    if (isOnlineCourse || !form.workshopDateId) return false;
+    if (isOnlineCourse || !form.workshopDateId || isBundle) return false;
     setCheckingCapacity(true);
     setCapacityError("");
     try {
@@ -365,6 +375,8 @@ function WorkshopRegisterFormInner() {
 
   const currentPrice = isOnlineCourse
     ? (selectedCourseObj?.price ?? 0)
+    : isBundle
+      ? series!.bundlePrice
     : deliveryMethod === "virtual" && selectedDateObj?.virtualPrice != null
       ? selectedDateObj.virtualPrice
       : WORKSHOP_PRICES[form.workshop] ?? 0;
@@ -460,6 +472,21 @@ function WorkshopRegisterFormInner() {
         : undefined,
     };
 
+    // "All sessions" of a series: one registration per session (the server applies the bundle price)
+    const items = isBundle
+      ? [...availableDates]
+          .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+          .map((d, i) => ({
+            ...item,
+            id: `${item.id}-${i}`,
+            workshopDateId: d.id,
+            workshopDate: formatShort(d.date),
+            workshopDateISO: d.date,
+            workshopDateFormatted: formatLong(d.date),
+            price: WORKSHOP_PRICES[form.workshop] ?? 0,
+          }))
+      : [item];
+
     // Submit to checkout
     setRedirecting(true);
     setCheckoutError("");
@@ -468,7 +495,7 @@ function WorkshopRegisterFormInner() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: [item],
+          items,
           ...(giftCode.trim() ? { giftCode: giftCode.trim().toUpperCase() } : {}),
         }),
       });
@@ -659,7 +686,11 @@ function WorkshopRegisterFormInner() {
                             const hasFormatStep = workshopDates.some(d => d.workshop === o.label && d.hasVirtualOption);
                             return (
                               <option key={o.label} value={o.label}>
-                                {hasFormatStep ? o.label : `${o.label} — $${o.price} CAD`}
+                                {hasFormatStep
+                                  ? o.label
+                                  : WORKSHOP_SERIES[o.label]
+                                    ? `${o.label} — $${o.price} per session or ${WORKSHOP_SERIES[o.label].bundleLabel.toLowerCase()} for $${WORKSHOP_SERIES[o.label].bundlePrice}`
+                                    : `${o.label} — $${o.price} CAD`}
                               </option>
                             );
                           })
@@ -714,11 +745,18 @@ function WorkshopRegisterFormInner() {
                         className={`wda-input pr-10 cursor-pointer${errors.workshopDateId ? " invalid" : ""}`}
                       >
                         <option value="">Select a date</option>
+                        {bundleAvailable && (
+                          <option value={ALL_SESSIONS_VALUE}>
+                            {`${series!.bundleLabel} — $${series!.bundlePrice} CAD`}
+                          </option>
+                        )}
                         {availableDates.map(d => (
                           <option key={d.id} value={d.id}>
                             {d.isFull
                               ? `${formatLong(d.date)} — Full (Join Waitlist)`
-                              : formatLong(d.date)
+                              : series
+                                ? `${formatLong(d.date)} — $${WORKSHOP_PRICES[form.workshop] ?? 0} CAD`
+                                : formatLong(d.date)
                             }
                           </option>
                         ))}
@@ -732,6 +770,20 @@ function WorkshopRegisterFormInner() {
                     Contact us for available dates — we&apos;ll confirm scheduling by email after registration.
                   </p>
                 )
+              )}
+
+              {/* Online-only events: no format choice */}
+              {form.workshopDateId && offeringVirtualOnly && (
+                <div className="mt-4 rounded-xl px-4 py-3" style={{ backgroundColor: "rgba(55,138,221,0.07)", border: "1px solid rgba(55,138,221,0.2)" }}>
+                  <p className="text-sm font-semibold mb-0.5" style={{ color: "#1E3560" }}>
+                    Online webinar on Microsoft Teams
+                  </p>
+                  <p className="text-xs" style={{ color: "rgba(43,48,58,0.6)" }}>
+                    {isBundle
+                      ? "You'll be registered for every session. Microsoft Teams will email you a personal join link for each one."
+                      : "Microsoft Teams will email you a personal join link after your registration is confirmed."}
+                  </p>
+                </div>
               )}
 
               {/* Delivery method toggle */}
@@ -970,8 +1022,12 @@ function WorkshopRegisterFormInner() {
                       offeringTitle,
                       isOnlineCourse
                         ? `Online, self-paced · ${selectedCourseObj?.accessDurationDays ?? 365} days access`
+                        : isBundle
+                          ? `${series!.bundleLabel}: ${[...availableDates].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()).map(d => formatLong(d.date)).join("; ")}`
                         : selectedDateObj ? formatLong(selectedDateObj.date) : "Date to be confirmed by email",
-                      !isOnlineCourse && selectedDateObj?.hasVirtualOption ? (deliveryMethod === "virtual" ? "Virtual" : "In-person") : "",
+                      !isOnlineCourse && offeringVirtualOnly
+                        ? "Online (Microsoft Teams)"
+                        : !isOnlineCourse && selectedDateObj?.hasVirtualOption ? (deliveryMethod === "virtual" ? "Virtual" : "In-person") : "",
                       `$${currentPrice} CAD`,
                     ],
                   },

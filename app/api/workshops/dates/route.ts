@@ -21,6 +21,7 @@ export async function GET() {
           category: string
           capacity: number
           hasVirtualOption?: boolean
+          virtualOnly?: boolean
           virtualPrice?: number
           price?: number
           includesFood?: boolean
@@ -28,7 +29,7 @@ export async function GET() {
       }>>(
         `*[_type == "workshopDate" && !(_id in path("drafts.**")) && active == true && date > $now] | order(date asc){
           _id, date,
-          offering->{ title, category, capacity, hasVirtualOption, virtualPrice, price, includesFood }
+          offering->{ title, category, capacity, hasVirtualOption, virtualOnly, virtualPrice, price, includesFood }
         }`,
         { now },
       ),
@@ -59,8 +60,10 @@ export async function GET() {
         capacity: cap,
         category: d.offering?.category ?? 'workshop',
         registered,
-        isFull: registered >= cap,
+        // Online-only events have no seat limit
+        isFull: d.offering?.virtualOnly ? false : registered >= cap,
         hasVirtualOption: d.offering?.hasVirtualOption ?? false,
+        virtualOnly: d.offering?.virtualOnly ?? false,
         virtualPrice: d.offering?.virtualPrice ?? null,
         includesFood: d.offering?.includesFood ?? false,
       }

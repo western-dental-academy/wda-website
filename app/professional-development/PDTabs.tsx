@@ -55,11 +55,15 @@ interface Speaker {
   description: string;
   sessionDescription?: string;
   website?: string;
+  /** Square headshot (cdn.sanity.io) */
+  photoUrl?: string;
 }
 
 interface OfferingStaticContent {
   displayTitle?: string;
   durationOverride?: string;
+  /** Replaces the price line, e.g. for per-session + bundle pricing */
+  priceOverride?: string;
   highlights: string[];
   tags: string[];
   foodNote?: string;
@@ -71,6 +75,51 @@ interface OfferingStaticContent {
 }
 
 const OFFERING_STATIC: Record<string, OfferingStaticContent> = {
+  "Beyond the Clinic: Financial Foundations for Dental Professionals": {
+    durationOverride: "3 evening webinars",
+    priceOverride: "$25 per session · All 3 for $50",
+    highlights: [
+      "Thursday, January 14: Financial Investing — Jack Chen & Chantalle Bernier, ATB Wealth",
+      "Thursday, January 28: Benefits, Life and Disability Insurance — Josie McKenzie, Primerica",
+      "Thursday, February 4: Estate Planning for Dental Professionals — Lisa Zeldenrust, Wills & Estates",
+    ],
+    tags: ["Online via Microsoft Teams", "Thursdays, 7:00 PM", "Buy 2, Get 1 Free"],
+    agendaNote: "All sessions start at 7:00 PM Alberta time (UTC-6).\nRegister for one session or all three. Microsoft Teams emails you a personal join link for each session you register for.\nDates and times subject to change.",
+    idealFor: "Dental Professionals at any stage who want a clearer picture of saving, insurance and planning ahead.",
+    speakers: [
+      {
+        name: "Jack Chen",
+        affiliation: "CFA, CFP · Senior Financial Advisor, ATB Wealth",
+        topic: "January 14 · Financial Investing",
+        description: "Jack is a Senior Financial Advisor with ATB Wealth, serving clients in Edmonton and Spruce Grove. He holds a Bachelor of Commerce in Finance from the University of Alberta along with the CFA and CFP designations, and has a particular interest in behavioural finance. Jack focuses on earning his clients' trust and building plans that give them peace of mind.",
+        sessionDescription: "When and how to start saving for retirement, TFSA vs RRSP, maximizing your contributions, types of investments (mutual funds, ETFs and bonds), and emergency funds vs savings.",
+        website: "https://www.atb.com/wealth/services/find-an-advisor/jack-chen/",
+        photoUrl: "https://cdn.sanity.io/images/p8yox22i/production/d276ed15dbaeeab499140de821b8454a68fdf90d-1155x1155.jpg",
+      },
+      {
+        name: "Chantalle Bernier",
+        affiliation: "CFP · Financial Advisor, ATB Wealth",
+        topic: "January 14 · Financial Investing",
+        description: "Chantalle is a Financial Advisor with ATB in Spruce Grove and has more than eight years in the financial industry. She holds a Bachelor of Commerce in Accounting and Finance from MacEwan University and the CFP designation. Having taught herself financial literacy early on, she loves helping clients build that same confidence with their money.",
+        website: "https://www.atb.com/wealth/services/find-an-advisor/chantalle-bernier/",
+        photoUrl: "https://cdn.sanity.io/images/p8yox22i/production/a1460996ae0abaf04cbdb520f6739d0a90049916-1155x1155.jpg",
+      },
+      {
+        name: "Josie McKenzie",
+        affiliation: "Primerica",
+        topic: "January 28 · Benefits, Life and Disability Insurance",
+        description: "Josie joins us from Primerica to walk through the insurance side of a Dental Professional's finances.",
+        sessionDescription: "Understanding your workplace benefits, and how life and disability insurance protect you and your family.",
+      },
+      {
+        name: "Lisa Zeldenrust",
+        affiliation: "Wills & Estates",
+        topic: "February 4 · Estate Planning for Dental Professionals",
+        description: "Lisa joins us to explain the documents every adult should have in place.",
+        sessionDescription: "Wills, Powers of Attorney and Personal Directives: what they are, why they matter, and how to get started.",
+      },
+    ],
+  },
   "Renewal Wellness": {
     displayTitle: "Renewal Wellness Guest Speaker Event",
     durationOverride: "All Day Event",
@@ -189,7 +238,9 @@ function WorkshopOfferingCard({
   }
 
   let priceDisplay: string | null = null;
-  if (offering.hasVirtualOption && offering.virtualPrice != null && offering.price != null) {
+  if (staticContent?.priceOverride) {
+    priceDisplay = staticContent.priceOverride;
+  } else if (offering.hasVirtualOption && offering.virtualPrice != null && offering.price != null) {
     priceDisplay = `$${offering.price} in-person · $${offering.virtualPrice} virtual`;
   } else if (offering.price != null) {
     priceDisplay = `$${offering.price} CAD`;
@@ -324,7 +375,17 @@ function WorkshopOfferingCard({
                             style={{ backgroundColor: isOpen ? "rgba(30,53,96,0.03)" : "transparent" }}
                             aria-expanded={isOpen}
                           >
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex items-start gap-3">
+                              {speaker.photoUrl && (
+                                <Image
+                                  src={`${speaker.photoUrl}?w=96&h=96&fit=crop`}
+                                  alt={speaker.name}
+                                  width={40}
+                                  height={40}
+                                  className="w-10 h-10 rounded-full object-cover shrink-0"
+                                />
+                              )}
+                              <div className="min-w-0">
                               <div className="flex flex-wrap items-baseline gap-1.5">
                                 <span className="text-sm font-bold" style={{ color: "#1E3560" }}>
                                   {speaker.name}
@@ -341,6 +402,7 @@ function WorkshopOfferingCard({
                               <p className="text-xs mt-0.5" style={{ color: "#378ADD" }}>
                                 {speaker.topic}
                               </p>
+                              </div>
                             </div>
                             <svg
                               viewBox="0 0 24 24"

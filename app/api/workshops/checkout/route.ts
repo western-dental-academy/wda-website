@@ -176,7 +176,7 @@ export async function POST(req: NextRequest) {
       }
       item.price = serverPrice
     }
-    // Series bundles (e.g. all 3 Beyond the Clinic sessions for $50)
+    // Series bundles (e.g. all 3 Beyond the Clinic sessions for $60)
     const bundles = applySeriesBundles(items)
 
     // Create Sanity registrations (unpaid)

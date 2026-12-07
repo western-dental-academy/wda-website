@@ -15,7 +15,7 @@ export interface WorkshopSeries {
 }
 
 export const WORKSHOP_SERIES: Record<string, WorkshopSeries> = {
-  [BEYOND_THE_CLINIC]: { sessionPrice: 25, bundlePrice: 50, sessions: 3, bundleLabel: 'All 3 sessions' },
+  [BEYOND_THE_CLINIC]: { sessionPrice: 25, bundlePrice: 60, sessions: 3, bundleLabel: 'All 3 sessions' },
 }
 
 /** Value used in the date picker for "register for every session" */
@@ -24,7 +24,7 @@ export const ALL_SESSIONS_VALUE = '__all-sessions__'
 /**
  * Applies bundle pricing in place. For each person (email) and series, when the
  * cart holds every session of the series, the session prices are lowered so they
- * add up to the bundle price (e.g. $25 + $25 + $0 = $50). Returns the items that
+ * add up to the bundle price (e.g. $25 + $25 + $10 = $60). Returns the items that
  * were bundled, keyed by "email|series", so callers can show one line per bundle.
  */
 export function applySeriesBundles<T extends { email: string; workshopName: string; workshopDateId?: string; price: number }>(

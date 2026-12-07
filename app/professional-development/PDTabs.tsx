@@ -77,13 +77,13 @@ interface OfferingStaticContent {
 const OFFERING_STATIC: Record<string, OfferingStaticContent> = {
   "Beyond the Clinic: Financial Foundations for Dental Professionals": {
     durationOverride: "3 evening webinars",
-    priceOverride: "$25 per session · All 3 for $50",
+    priceOverride: "$25 per session · All 3 for $60",
     highlights: [
       "Thursday, January 14: Financial Investing — Jack Chen & Chantalle Bernier, ATB Wealth",
       "Thursday, January 28: Benefits, Life and Disability Insurance — Josie McKenzie, Primerica",
       "Thursday, February 4: Estate Planning for Dental Professionals — Lisa Zeldenrust, Wills & Estates",
     ],
-    tags: ["Online via Microsoft Teams", "Thursdays, 7:00 PM", "Buy 2, Get 1 Free"],
+    tags: ["Online via Microsoft Teams", "Thursdays, 7:00 PM", "Save $15 on All 3"],
     agendaNote: "All sessions start at 7:00 PM Alberta time (UTC-6).\nRegister for one session or all three. Microsoft Teams emails you a personal join link for each session you register for.\nDates and times subject to change.",
     idealFor: "Dental Professionals at any stage who want a clearer picture of saving, insurance and planning ahead.",
     speakers: [

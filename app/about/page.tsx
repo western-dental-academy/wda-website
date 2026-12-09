@@ -488,47 +488,23 @@ export default async function AboutPage() {
       <section className="py-24" style={{ backgroundColor: "#ffffff" }}>
         <div className="max-w-6xl mx-auto px-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
-            {/* Left: image placeholder */}
+            {/* Left: building photo */}
             <AnimateIn>
               <div className="relative">
-                {/* Main placeholder block */}
                 <div
-                  className="w-full rounded-2xl overflow-hidden flex items-center justify-center"
+                  className="relative w-full rounded-2xl overflow-hidden shadow-lg"
                   style={{
                     backgroundColor: "#1E3560",
                     aspectRatio: "4/3",
                   }}
                 >
-                  {/* Background ghost text */}
-                  <span
-                    aria-hidden
-                    className="absolute font-bold select-none pointer-events-none"
-                    style={{
-                      fontFamily: "var(--font-montserrat), sans-serif",
-                      fontSize: "11rem",
-                      color: "rgba(255,255,255,0.03)",
-                      lineHeight: 1,
-                    }}
-                  >
-                    WDA
-                  </span>
-                  {/* Centre label */}
-                  <div className="relative z-10 flex flex-col items-center gap-3 text-center px-8">
-                    <div
-                      className="w-12 h-0.5 mx-auto"
-                      style={{ backgroundColor: "#4A9FD4" }}
-                    />
-                    <p
-                      className="text-xs font-bold tracking-[0.2em] uppercase"
-                      style={{ color: "rgba(255,255,255,0.35)" }}
-                    >
-                      Photo Coming Soon
-                    </p>
-                    <div
-                      className="w-12 h-0.5 mx-auto"
-                      style={{ backgroundColor: "#4A9FD4" }}
-                    />
-                  </div>
+                  <Image
+                    src="/assets/wda-building.jpg"
+                    alt="Western Dental Academy building exterior with the WDA sign above the second-floor windows"
+                    fill
+                    sizes="(min-width: 1024px) 560px, 100vw"
+                    className="object-cover"
+                  />
                 </div>
 
                 {/* Floating "Est." badge */}

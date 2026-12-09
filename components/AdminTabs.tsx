@@ -75,7 +75,37 @@ interface AdminTabsProps {
   initialTab?: string
 }
 
-type TabId = 'Overview' | 'Students' | 'Staff' | 'Professional Development' | 'Courses' | 'Student Forms' | 'Tutoring' | 'Gift Certificates' | 'Revenue' | 'Marketing' | 'Policies' | 'IT'
+// Sections are grouped: pick a group pill, then a sub-tab underneath.
+// ?tab= accepts a section id, a group id, or one of the old tab names.
+type GroupId = 'home' | 'students' | 'events' | 'sales' | 'marketing' | 'team'
+type SectionId =
+  | 'overview'
+  | 'program-students' | 'online-courses' | 'forms' | 'tutoring' | 'announcements'
+  | 'workshop-dates' | 'registrations' | 'feedback'
+  | 'revenue' | 'gift-certificates' | 'group-codes'
+  | 'content' | 'outreach' | 'giveaway'
+  | 'clock' | 'policies' | 'it'
+
+interface Section { id: SectionId; label: string }
+interface Group { id: GroupId; label: string; sections: Section[] }
+
+// Old single-row tab names (and short ids used in emails/links) → new section
+const LEGACY_TABS: Record<string, SectionId> = {
+  'overview': 'overview',
+  'students': 'program-students',
+  'staff': 'clock',
+  'professional development': 'workshop-dates',
+  'workshops': 'workshop-dates',
+  'courses': 'online-courses',
+  'student forms': 'forms',
+  'forms': 'forms',
+  'tutoring': 'tutoring',
+  'gift certificates': 'gift-certificates',
+  'revenue': 'revenue',
+  'marketing': 'content',
+  'policies': 'policies',
+  'it': 'it',
+}
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -123,54 +153,128 @@ export default function AdminTabs({
 }: AdminTabsProps) {
   const isIT = currentUserEmail === 'aiden@westerndentalacademy.com'
 
-  const tabs: TabId[] = [
-    'Overview',
-    'Students',
-    'Staff',
-    'Professional Development',
-    'Courses',
-    'Student Forms',
-    'Tutoring',
-    'Gift Certificates',
-    ...(canViewFinancials ? ['Revenue' as TabId] : []),
-    'Marketing',
-    ...(policyReport ? ['Policies' as TabId] : []),
-    ...(isIT ? ['IT' as TabId] : []),
-  ]
+  const groups: Group[] = ([
+    { id: 'home', label: 'Home', sections: [{ id: 'overview', label: 'Overview' }] },
+    { id: 'students', label: 'Students', sections: [
+      { id: 'program-students', label: 'Program Students' },
+      { id: 'online-courses', label: 'Online Courses' },
+      { id: 'forms', label: 'Student Forms' },
+      { id: 'tutoring', label: 'Tutoring' },
+      { id: 'announcements', label: 'Announcements' },
+    ] },
+    { id: 'events', label: 'Events', sections: [
+      { id: 'workshop-dates', label: 'Workshop Dates' },
+      { id: 'registrations', label: 'Registrations' },
+      { id: 'feedback', label: 'Feedback' },
+    ] },
+    { id: 'sales', label: 'Sales', sections: [
+      ...(canViewFinancials ? [{ id: 'revenue', label: 'Revenue' } as Section] : []),
+      { id: 'gift-certificates', label: 'Gift Certificates' },
+      { id: 'group-codes', label: 'Office Group Codes' },
+    ] },
+    { id: 'marketing', label: 'Marketing', sections: [
+      { id: 'content', label: 'Content Calendar' },
+      { id: 'outreach', label: 'Office Outreach' },
+      { id: 'giveaway', label: 'Giveaway Draw' },
+    ] },
+    { id: 'team', label: 'Team', sections: [
+      { id: 'clock', label: 'My Clock & Time Off' },
+      ...(policyReport ? [{ id: 'policies', label: 'Staff Policies' } as Section] : []),
+      ...(isIT ? [{ id: 'it', label: 'IT' } as Section] : []),
+    ] },
+  ] as Group[]).filter(g => g.sections.length > 0)
 
-  const [activeTab, setActiveTab] = useState<TabId>(
-    () => (initialTab?.toLowerCase() === 'forms' ? 'Student Forms' : tabs.find(t => t.toLowerCase() === initialTab?.toLowerCase())) ?? 'Overview',
-  )
+  const allSections = groups.flatMap(g => g.sections)
+  const groupOf = (id: SectionId) => groups.find(g => g.sections.some(s => s.id === id)) ?? groups[0]
+
+  function resolveTab(raw?: string): SectionId {
+    const key = (raw ?? '').trim().toLowerCase()
+    if (!key) return 'overview'
+    const direct = allSections.find(s => s.id === key)
+    if (direct) return direct.id
+    const group = groups.find(g => g.id === key)
+    if (group) return group.sections[0].id
+    const legacy = LEGACY_TABS[key]
+    if (legacy && allSections.some(s => s.id === legacy)) return legacy
+    return 'overview'
+  }
+
+  const [active, setActive] = useState<SectionId>(() => resolveTab(initialTab))
+  const activeGroup = groupOf(active)
+
+  function go(id: SectionId) {
+    setActive(id)
+    // Keep the URL in step so refresh/bookmarks land on the same section
+    const url = new URL(window.location.href)
+    if (id === 'overview') url.searchParams.delete('tab')
+    else url.searchParams.set('tab', id)
+    window.history.replaceState(null, '', url)
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-10 overflow-x-hidden">
 
-      {/* ── Tab bar ── */}
+      {/* ── Group pills ── */}
       <div
-        className="flex gap-1.5 overflow-x-auto pb-1 mb-8"
+        className="flex flex-wrap gap-1.5 mb-4"
         role="tablist"
-        aria-label="Admin sections"
-        style={{ scrollbarWidth: 'none' }}
+        aria-label="Hub groups"
       >
-        {tabs.map(tab => (
-          <button
-            key={tab}
-            role="tab"
-            aria-selected={activeTab === tab}
-            onClick={() => setActiveTab(tab)}
-            className="shrink-0 rounded-lg px-5 py-2.5 text-sm font-bold transition-all duration-150"
-            style={{
-              backgroundColor: activeTab === tab ? '#1E3560' : 'rgba(30,53,96,0.06)',
-              color: activeTab === tab ? '#ffffff' : 'rgba(30,53,96,0.6)',
-            }}
-          >
-            {tab}
-          </button>
-        ))}
+        {groups.map(g => {
+          const on = g.id === activeGroup.id
+          return (
+            <button
+              key={g.id}
+              role="tab"
+              aria-selected={on}
+              onClick={() => go(g.sections[0].id)}
+              className="shrink-0 rounded-lg px-5 py-2.5 text-sm font-bold transition-all duration-150"
+              style={{
+                backgroundColor: on ? '#1E3560' : 'rgba(30,53,96,0.06)',
+                color: on ? '#ffffff' : 'rgba(30,53,96,0.6)',
+              }}
+            >
+              {g.label}
+            </button>
+          )
+        })}
       </div>
 
-      {/* ── Overview ── */}
-      {activeTab === 'Overview' && (
+      {/* ── Sub-tabs (hidden when a group has only one section) ── */}
+      {activeGroup.sections.length > 1 ? (
+        <div
+          className="flex gap-6 overflow-x-auto mb-8 border-b"
+          role="tablist"
+          aria-label={`${activeGroup.label} sections`}
+          style={{ borderColor: 'rgba(30,53,96,0.12)', scrollbarWidth: 'none' }}
+        >
+          {activeGroup.sections.map(s => {
+            const on = s.id === active
+            return (
+              <button
+                key={s.id}
+                role="tab"
+                aria-selected={on}
+                onClick={() => go(s.id)}
+                className="shrink-0 pt-2 pb-2.5 text-sm transition-colors duration-150"
+                style={{
+                  color: on ? '#1E3560' : 'rgba(30,53,96,0.6)',
+                  fontWeight: on ? 700 : 500,
+                  borderBottom: `2.5px solid ${on ? '#4A9FD4' : 'transparent'}`,
+                  marginBottom: '-1px',
+                }}
+              >
+                {s.label}
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="mb-8" />
+      )}
+
+      {/* ── Home: Overview ── */}
+      {active === 'overview' && (
         <div>
           {/* Stats cards */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-10">
@@ -194,10 +298,9 @@ export default function AdminTabs({
       )}
 
       {/* ── Students ── */}
-      {activeTab === 'Students' && (
+      {active === 'program-students' && (
         <div>
           <AdminStudentTable students={students} canViewFinancials={canViewFinancials} />
-          <AdminAnnouncements initialAnnouncements={announcements} programmes={programmes} />
 
           {referralData.length > 0 && (
             <div className="rounded-2xl bg-white overflow-hidden mb-8" style={{ border: '1.5px solid rgba(30,53,96,0.09)' }}>
@@ -228,29 +331,41 @@ export default function AdminTabs({
         </div>
       )}
 
-      {/* ── Staff ── */}
-      {activeTab === 'Staff' && (
-        <div className="flex flex-col gap-6">
-          <OutreachLeaderboard rows={outreachRows} />
-          <AdminStaffPanel clockEntries={clockEntries} pendingTimeOff={pendingTimeOff} currentUserEmail={currentUserEmail} />
-        </div>
+      {active === 'online-courses' && (
+        <AdminCourseEnrollments entries={courseEnrollments} offerings={courseOfferings} />
       )}
 
-      {/* ── Professional Development ── */}
-      {activeTab === 'Professional Development' && (
-        <div>
-          <AdminWorkshopDates
-            initialDates={workshopDates as WorkshopDateItem[]}
-            registrations={workshopRegs}
-            waitlist={workshopWaitlist}
-          />
-          <AdminWorkshopRegistrations groups={dateGroups} canViewFinancials={canViewFinancials} />
-          <AdminWorkshopFeedback entries={workshopFeedback} qrEntries={qrFeedback} />
-        </div>
+      {active === 'forms' && (
+        <AdminStudentForms initialEntries={studentForms} policyAcks={studentPolicyAcks} currentUserName={currentUserName} />
       )}
 
-      {/* ── Revenue ── */}
-      {activeTab === 'Revenue' && canViewFinancials && (
+      {active === 'tutoring' && (
+        <AdminTutoring initialEntries={tutoringInquiries} />
+      )}
+
+      {active === 'announcements' && (
+        <AdminAnnouncements initialAnnouncements={announcements} programmes={programmes} />
+      )}
+
+      {/* ── Events ── */}
+      {active === 'workshop-dates' && (
+        <AdminWorkshopDates
+          initialDates={workshopDates as WorkshopDateItem[]}
+          registrations={workshopRegs}
+          waitlist={workshopWaitlist}
+        />
+      )}
+
+      {active === 'registrations' && (
+        <AdminWorkshopRegistrations groups={dateGroups} canViewFinancials={canViewFinancials} />
+      )}
+
+      {active === 'feedback' && (
+        <AdminWorkshopFeedback entries={workshopFeedback} qrEntries={qrFeedback} />
+      )}
+
+      {/* ── Sales ── */}
+      {active === 'revenue' && canViewFinancials && (
         <div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-10">
             {[
@@ -273,40 +388,30 @@ export default function AdminTabs({
         </div>
       )}
 
-      {/* ── Courses ── */}
-      {activeTab === 'Courses' && (
-        <AdminCourseEnrollments entries={courseEnrollments} offerings={courseOfferings} />
+      {active === 'gift-certificates' && (
+        <AdminGiftCertificates initialEntries={giftCertificates} />
       )}
 
-      {/* ── Student Forms ── */}
-      {activeTab === 'Student Forms' && (
-        <AdminStudentForms initialEntries={studentForms} policyAcks={studentPolicyAcks} currentUserName={currentUserName} />
-      )}
-
-      {/* ── Tutoring ── */}
-      {activeTab === 'Tutoring' && (
-        <AdminTutoring initialEntries={tutoringInquiries} />
-      )}
-
-      {/* ── Gift Certificates ── */}
-      {activeTab === 'Gift Certificates' && (
-        <>
-          <AdminGiftCertificates initialEntries={giftCertificates} />
-          <AdminGroupCodes />
-        </>
-      )}
+      {active === 'group-codes' && <AdminGroupCodes />}
 
       {/* ── Marketing ── */}
-      {activeTab === 'Marketing' && (
+      {active === 'content' && <AdminMarketing />}
+
+      {active === 'outreach' && (
         <div className="flex flex-col gap-6">
+          <OutreachLeaderboard rows={outreachRows} />
           {isIT && <AdminOfficeReferrals offices={dentalOffices} initialReferrals={officeReferrals} />}
-          <AdminMarketing />
-          <AdminGiveawayDraw />
         </div>
       )}
 
-      {/* ── IT ── */}
-      {activeTab === 'Policies' && policyReport && (
+      {active === 'giveaway' && <AdminGiveawayDraw />}
+
+      {/* ── Team ── */}
+      {active === 'clock' && (
+        <AdminStaffPanel clockEntries={clockEntries} pendingTimeOff={pendingTimeOff} currentUserEmail={currentUserEmail} />
+      )}
+
+      {active === 'policies' && policyReport && (
         <AdminPolicies
           policies={policyReport.policies}
           peopleOutstanding={policyReport.peopleOutstanding}
@@ -314,7 +419,7 @@ export default function AdminTabs({
         />
       )}
 
-      {activeTab === 'IT' && isIT && <AdminITPanel />}
+      {active === 'it' && isIT && <AdminITPanel />}
 
     </div>
   )

@@ -38,6 +38,9 @@ export interface CourseEnrollmentEntry {
   referralRewardSent?: boolean
   referredByEmail?: string
   referralRewardCode?: string
+  groupCodeText?: string
+  groupCodePercent?: number
+  discountDollars?: number
   feedbackRating?: number
   feedbackEnjoyedMost?: string
   feedbackImprovement?: string
@@ -472,6 +475,11 @@ export default function AdminCourseEnrollments({
                             Referred by: {[e.referredByFirstName, e.referredByLastName].filter(Boolean).join(' ')}
                             {e.referredByEmail ? ` · ${e.referredByEmail}` : ''}
                         {e.referralRewardSent ? (e.referralRewardCode ? ` (code ${e.referralRewardCode} emailed)` : ' (reward sent)') : ''}
+                          </span>
+                        )}
+                        {e.groupCodeText && (
+                          <span className="block text-[11px] font-normal mt-0.5" style={{ color: 'rgba(43,48,58,0.55)' }}>
+                            Group code {e.groupCodeText}: {e.groupCodePercent}% off{e.discountDollars ? ` (−$${e.discountDollars.toFixed(2)})` : ''}
                           </span>
                         )}
                       </td>

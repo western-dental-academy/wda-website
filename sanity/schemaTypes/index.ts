@@ -17,6 +17,7 @@ import workshopWaitlist from './workshopWaitlist'
 import task from './task'
 import workshopFeedback from './workshopFeedback'
 import giftCertificate from './giftCertificate'
+import groupCode from './groupCode'
 import onlineCourse from './onlineCourse'
 import courseEnrollment from './courseEnrollment'
 import invigilationSettings from './invigilationSettings'
@@ -34,5 +35,5 @@ import studentPolicy from './studentPolicy'
 import studentPolicyAck from './studentPolicyAck'
 
 export const schema: { types: SchemaTypeDefinition[] } = {
-  types: [programType, teamMemberType, testimonialType, blogPostType, faqItemType, student, subscriber, announcement, staffMember, hoursLog, timeOffRequest, workshopOffering, workshopRegistration, workshopDate, workshopWaitlist, task, workshopFeedback, giftCertificate, onlineCourse, courseEnrollment, invigilationSettings, invigilationBooking, paymentCheckout, tutoringInquiry, dentalOffice, giveawayDraw, newsletter, policy, policyAcknowledgement, studentFormRequest, studentFormFile, studentPolicy, studentPolicyAck],
+  types: [programType, teamMemberType, testimonialType, blogPostType, faqItemType, student, subscriber, announcement, staffMember, hoursLog, timeOffRequest, workshopOffering, workshopRegistration, workshopDate, workshopWaitlist, task, workshopFeedback, giftCertificate, groupCode, onlineCourse, courseEnrollment, invigilationSettings, invigilationBooking, paymentCheckout, tutoringInquiry, dentalOffice, giveawayDraw, newsletter, policy, policyAcknowledgement, studentFormRequest, studentFormFile, studentPolicy, studentPolicyAck],
 }

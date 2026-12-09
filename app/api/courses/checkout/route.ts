@@ -4,6 +4,7 @@ import { createCheckout } from '@/lib/payments/checkout'
 import { cleanReferrerEmail } from '@/lib/referrals'
 import { referralDiscountCents } from '@/lib/giftCertificates'
 import { fulfilCourseCheckout } from '@/lib/courses/fulfil'
+import { findGroupCode, groupCodeProblem, groupDiscountCents } from '@/lib/groupCodes'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -60,8 +61,11 @@ export async function POST(req: NextRequest) {
 
   const priceCents = Math.round(course.price * 100)
 
-  // Redeem code: a referral code (% off, single use) or a dollar gift certificate
-  // (its balance comes off the price; any leftover stays on the certificate).
+  // Redeem code (one per checkout): a referral code (% off, single use), a dollar
+  // gift certificate (its balance comes off the price; any leftover stays on the
+  // certificate), or an office group code (% off the course price, limited uses).
+  // The textbook fee (priceNote) is not charged here, so nothing else is discounted.
+  let group: { _id: string; code: string; percentOff: number; officeId?: string } | null = null
   let referral: { _id: string; code: string; percentOff: number } | null = null
   let gift: { _id: string; code: string; balanceCents: number } | null = null
   if (giftCode?.trim()) {
@@ -70,20 +74,29 @@ export async function POST(req: NextRequest) {
       `*[_type == "giftCertificate" && !(_id in path("drafts.**")) && code == $code][0]{ _id, status, amount, remainingBalance, expiresAt, percentOff }`,
       { code }
     )
-    if (!cert) return Response.json({ error: 'Code not found. Please check the code and try again.' }, { status: 400 })
-    if (new Date(cert.expiresAt) < new Date() || cert.status === 'expired') return Response.json({ error: 'This code has expired.' }, { status: 400 })
-    if (cert.percentOff) {
-      if (cert.status !== 'active') return Response.json({ error: 'This referral code has already been used.' }, { status: 400 })
-      referral = { _id: cert._id, code, percentOff: cert.percentOff }
+    if (!cert) {
+      const g = await findGroupCode(code)
+      if (!g) return Response.json({ error: 'Code not found. Please check the code and try again.' }, { status: 400 })
+      const problem = groupCodeProblem(g, course._id)
+      if (problem) return Response.json({ error: problem }, { status: 400 })
+      group = { _id: g._id, code: g.code.toUpperCase(), percentOff: g.percentOff, officeId: g.officeId }
     } else {
-      if (cert.status === 'redeemed') return Response.json({ error: 'This gift certificate has already been redeemed.' }, { status: 400 })
-      if (cert.status !== 'active' && cert.status !== 'admin') return Response.json({ error: 'This gift certificate is not valid.' }, { status: 400 })
-      const balanceCents = Math.round((cert.remainingBalance ?? cert.amount) * 100)
-      if (balanceCents <= 0) return Response.json({ error: 'This gift certificate has no remaining balance.' }, { status: 400 })
-      gift = { _id: cert._id, code, balanceCents }
+      if (new Date(cert.expiresAt) < new Date() || cert.status === 'expired') return Response.json({ error: 'This code has expired.' }, { status: 400 })
+      if (cert.percentOff) {
+        if (cert.status !== 'active') return Response.json({ error: 'This referral code has already been used.' }, { status: 400 })
+        referral = { _id: cert._id, code, percentOff: cert.percentOff }
+      } else {
+        if (cert.status === 'redeemed') return Response.json({ error: 'This gift certificate has already been redeemed.' }, { status: 400 })
+        if (cert.status !== 'active' && cert.status !== 'admin') return Response.json({ error: 'This gift certificate is not valid.' }, { status: 400 })
+        const balanceCents = Math.round((cert.remainingBalance ?? cert.amount) * 100)
+        if (balanceCents <= 0) return Response.json({ error: 'This gift certificate has no remaining balance.' }, { status: 400 })
+        gift = { _id: cert._id, code, balanceCents }
+      }
     }
   }
-  const discountCents = referral
+  const discountCents = group
+    ? groupDiscountCents(priceCents, group.percentOff)
+    : referral
     ? referralDiscountCents(priceCents, referral.percentOff)
     : gift ? Math.min(gift.balanceCents, priceCents) : 0
 
@@ -106,13 +119,22 @@ export async function POST(req: NextRequest) {
     },
     course:     { _type: 'reference', _ref: course._id },
     courseName: course.title,
-    ...(validOfficeId
+    // A group code tied to an office credits that office (Office Outreach leaderboard)
+    ...(group?.officeId
+      ? { office: { _type: 'reference', _ref: group.officeId }, officeSource: 'group-code' }
+      : validOfficeId
       ? { office: { _type: 'reference', _ref: validOfficeId }, officeSource: 'self-reported' }
       : {}),
     officeOther: officeOther?.trim().slice(0, 200) || undefined,
     referredByFirstName: referredByFirstName?.trim().slice(0, 100) || undefined,
     referredByLastName: referredByLastName?.trim().slice(0, 100) || undefined,
     referredByEmail: cleanReferrerEmail(referredByEmail),
+    ...(group ? {
+      groupCode: { _type: 'reference', _ref: group._id },
+      groupCodeText: group.code,
+      groupCodePercent: group.percentOff,
+    } : {}),
+    ...(discountCents > 0 ? { discountDollars: discountCents / 100 } : {}),
     stripePaymentStatus: 'pending',
     enrolledAt: new Date().toISOString(),
   })
@@ -130,6 +152,12 @@ export async function POST(req: NextRequest) {
     studentFirstName:   firstName.trim(),
     studentLastName:    lastName.trim(),
     studentPhone:       phone?.trim() || '',
+    ...(group ? {
+      groupCodeId: group._id,
+      groupCode: group.code,
+      groupPercentOff: String(group.percentOff),
+      groupDiscountDollars: String(discountCents / 100),
+    } : {}),
     ...(referral ? { referralCertId: referral._id, referralDiscountDollars: String(discountCents / 100) } : {}),
     ...(gift ? {
       giftCertId: gift._id,
@@ -158,6 +186,7 @@ export async function POST(req: NextRequest) {
       {
         name: course.title,
         description: `${course.isBundle ? 'Online certificate' : 'Online refresher course'} — ${course.accessDurationDays ?? 365} days access`
+          + (group ? ` (group code ${group.code}: ${group.percentOff}% off, -$${(discountCents / 100).toFixed(2)} CAD)` : '')
           + (referral ? ` (referral code ${referral.code}: ${referral.percentOff}% off)` : '')
           + (gift ? ` (gift certificate ${gift.code}: -$${discountCents / 100} CAD)` : ''),
         amountCents: priceCents - discountCents,

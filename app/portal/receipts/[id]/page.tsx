@@ -26,10 +26,22 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const r = await getCloverReceipt(id, emails)
   if (!r) notFound()
 
+  // Code used at checkout (stored with the order)
+  let meta: Record<string, string> = {}
+  try { meta = JSON.parse(r.metadataJson ?? '{}') } catch { /* no discount shown */ }
+  const discount: [string, string] | null = meta.groupCodeId
+    ? ['Discount', `Group code ${meta.groupCode} (${meta.groupPercentOff}% off): −${fmtMoney(Number(meta.groupDiscountDollars ?? 0))}`]
+    : meta.referralCertId
+      ? ['Discount', `Referral code: −${fmtMoney(Number(meta.referralDiscountDollars ?? 0))}`]
+      : meta.giftCertId || meta.giftCode
+        ? ['Discount', `${meta.giftCode ? `Code ${meta.giftCode}` : 'Gift certificate'}: −${fmtMoney(Number(meta.giftDiscountDollars ?? 0))}`]
+        : null
+
   const rows: Array<[string, string]> = [
     ['Date paid', fmtDateTime(r.paidAt)],
     ['Purchase', FLOW_LABELS[r.flow ?? ''] ?? 'Purchase'],
     ['Items', r.description || '—'],
+    ...(discount ? [discount] : []),
     ['Paid by', r.customerEmail ?? '—'],
     ['Payment reference', r.cloverPaymentId ?? r._id],
   ]

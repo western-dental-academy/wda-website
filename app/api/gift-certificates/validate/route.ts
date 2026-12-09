@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { createClient } from '@sanity/client'
+import { findGroupCode, groupCodeProblem } from '@/lib/groupCodes'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -22,7 +23,16 @@ export async function GET(req: NextRequest) {
     { code }
   )
 
-  if (!cert) return Response.json({ error: 'Code not found. Please check the code and try again.' }, { status: 404 })
+  if (!cert) {
+    // Office group code: online courses only (courseId = the course being bought)
+    const group = await findGroupCode(code)
+    if (!group) return Response.json({ error: 'Code not found. Please check the code and try again.' }, { status: 404 })
+    const courseId = req.nextUrl.searchParams.get('courseId')?.trim() || undefined
+    if (!courseId) return Response.json({ error: 'Group codes can only be used for online courses.' }, { status: 400 })
+    const problem = groupCodeProblem(group, courseId)
+    if (problem) return Response.json({ error: problem }, { status: 400 })
+    return Response.json({ valid: true, groupPercentOff: group.percentOff, officeName: group.officeName })
+  }
   if (cert.status === 'redeemed') return Response.json({ error: 'This gift certificate has already been fully redeemed.' }, { status: 400 })
   if (cert.status === 'expired' || new Date(cert.expiresAt) < new Date()) return Response.json({ error: 'This gift certificate has expired.' }, { status: 400 })
   if (cert.status !== 'active' && cert.status !== 'admin') return Response.json({ error: 'This gift certificate is not valid.' }, { status: 400 })

@@ -26,7 +26,7 @@ export interface OfficeReferralEntry {
   registeredAt?: string
   officeId?: string
   officeOther?: string
-  officeSource?: 'self-reported' | 'matched' | 'manual' | 'none'
+  officeSource?: 'self-reported' | 'matched' | 'manual' | 'group-code' | 'none'
   dentalBackground?: string
 }
 

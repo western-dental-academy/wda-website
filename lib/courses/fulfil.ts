@@ -5,6 +5,7 @@ import { createClient } from '@sanity/client'
 import { Resend } from 'resend'
 import { getOrCreateMoodleUser, enrollUserInCourse } from '@/lib/moodle'
 import { rewardReferrer } from '@/lib/referrals'
+import { redeemGroupCode } from '@/lib/groupCodes'
 import type { CheckoutSession } from '@/lib/payments/checkout'
 import { pdRefundPolicyEmailHtml } from '@/lib/courses/refundPolicy'
 
@@ -169,6 +170,21 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
           .commit()
       } catch (err) {
         console.error('Referral code redemption error:', err)
+      }
+    }
+
+    // Count one use of an office group code used at checkout
+    if (m.groupCodeId) {
+      try {
+        await redeemGroupCode({
+          groupCodeId: m.groupCodeId,
+          enrollmentId,
+          email: studentEmail,
+          courseName,
+          discountDollars: Number(m.groupDiscountDollars ?? 0),
+        })
+      } catch (err) {
+        console.error('Group code redemption error:', err)
       }
     }
 

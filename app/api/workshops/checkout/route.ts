@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { isReferralExcluded, referralDiscountCents } from '@/lib/giftCertificates'
 import { cleanReferrerEmail } from '@/lib/referrals'
+import { findGroupCode } from '@/lib/groupCodes'
 import { createClient } from '@sanity/client'
 import { createCheckout, type CheckoutLineItem } from '@/lib/payments/checkout'
 import { SHOW_NDAEB_CONTENT, NDAEB_WORKSHOP_NAME } from '@/lib/featureFlags'
@@ -240,7 +241,12 @@ export async function POST(req: NextRequest) {
         { code: normalised }
       )
 
-      if (!cert) return Response.json({ error: 'Gift certificate not found. Please check the code and try again.' }, { status: 400 })
+      if (!cert) {
+        if (await findGroupCode(normalised)) {
+          return Response.json({ error: 'Group codes can only be used for online courses.' }, { status: 400 })
+        }
+        return Response.json({ error: 'Gift certificate not found. Please check the code and try again.' }, { status: 400 })
+      }
       if (cert.status === 'redeemed') return Response.json({ error: 'This gift certificate has already been redeemed.' }, { status: 400 })
       if (cert.status === 'expired') return Response.json({ error: 'This gift certificate has expired.' }, { status: 400 })
       if (cert.status !== 'active' && cert.status !== 'admin') return Response.json({ error: 'This gift certificate is not valid.' }, { status: 400 })

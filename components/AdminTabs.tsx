@@ -17,6 +17,7 @@ import AdminMarketing from '@/components/admin/AdminMarketing'
 import AdminGiveawayDraw from '@/components/admin/AdminGiveawayDraw'
 import AdminWorkshopFeedback, { type FeedbackEntry, type QRFeedbackEntry } from '@/components/admin/AdminWorkshopFeedback'
 import AdminGiftCertificates, { type GiftCertificateEntry } from '@/components/admin/AdminGiftCertificates'
+import AdminGroupCodes from '@/components/admin/AdminGroupCodes'
 import AdminCourseEnrollments, { type CourseEnrollmentEntry, type CourseOfferingEntry } from '@/components/admin/AdminCourseEnrollments'
 import AdminOfficeReferrals, { type DentalOfficeEntry, type OfficeReferralEntry } from '@/components/admin/AdminOfficeReferrals'
 import OutreachLeaderboard, { type OutreachLeaderboardRow } from '@/components/staff/OutreachLeaderboard'
@@ -289,7 +290,10 @@ export default function AdminTabs({
 
       {/* ── Gift Certificates ── */}
       {activeTab === 'Gift Certificates' && (
-        <AdminGiftCertificates initialEntries={giftCertificates} />
+        <>
+          <AdminGiftCertificates initialEntries={giftCertificates} />
+          <AdminGroupCodes />
+        </>
       )}
 
       {/* ── Marketing ── */}

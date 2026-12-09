@@ -213,6 +213,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         feedbackRating, feedbackEnjoyedMost, feedbackImprovement,
         feedbackWouldRecommend, feedbackShareConsent, feedbackSubmittedAt,
         referredByFirstName, referredByLastName, referredByEmail, referralRewardSent, referralRewardCode,
+        groupCodeText, groupCodePercent, discountDollars,
         student{ firstName, lastName, email, phone }
       }`
     ),

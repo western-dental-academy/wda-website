@@ -173,8 +173,10 @@ function WorkshopRegisterFormInner() {
   const [checkoutError, setCheckoutError] = useState("");
   const [giftCode, setGiftCode] = useState("");
   const [giftCodeError, setGiftCodeError] = useState("");
-  const [giftCertInfo, setGiftCertInfo] = useState<{ amount: number; remainingBalance: number; percentOff?: number } | null>(null);
+  const [giftCertInfo, setGiftCertInfo] = useState<{ amount: number; remainingBalance: number; percentOff?: number; groupPercentOff?: number; officeName?: string } | null>(null);
   const [giftCodeValidating, setGiftCodeValidating] = useState(false);
+  // Course a group code was checked against (group codes can be limited to certain courses)
+  const [codeCheckedFor, setCodeCheckedFor] = useState("");
   const [workshopDates, setWorkshopDates] = useState<WorkshopDate[]>([]);
   const [datesLoading, setDatesLoading] = useState(true);
   const [datesError, setDatesError] = useState(false);
@@ -381,6 +383,16 @@ function WorkshopRegisterFormInner() {
       ? selectedDateObj.virtualPrice
       : WORKSHOP_PRICES[form.workshop] ?? 0;
   const offeringTitle = isOnlineCourse ? (selectedCourseObj?.title ?? "") : form.workshop;
+  // A group code checked against another course must be checked again
+  const groupCodeStale = !!giftCertInfo?.groupPercentOff && codeCheckedFor !== (selectedCourseObj?._id ?? "");
+  // Discount from the validated Redeem Code (the server recalculates it at checkout)
+  const codeDiscount = !giftCertInfo || !currentPrice || groupCodeStale
+    ? 0
+    : giftCertInfo.groupPercentOff
+      ? Math.round(currentPrice * giftCertInfo.groupPercentOff) / 100
+      : giftCertInfo.percentOff
+        ? Math.min(Math.round(currentPrice * giftCertInfo.percentOff) / 100, REFERRAL_MAX_DISCOUNT)
+        : Math.min(giftCertInfo.remainingBalance, currentPrice);
   const showWaitlist = waitlistMode && !waitlistSuccess && deliveryMethod !== "virtual";
 
   // ── Register ────────────────────────────────────────────────────────────────
@@ -1028,7 +1040,9 @@ function WorkshopRegisterFormInner() {
                       !isOnlineCourse && offeringVirtualOnly
                         ? "Online (Microsoft Teams)"
                         : !isOnlineCourse && selectedDateObj?.hasVirtualOption ? (deliveryMethod === "virtual" ? "Virtual" : "In-person") : "",
-                      `$${currentPrice} CAD`,
+                      codeDiscount > 0
+                        ? `$${currentPrice} CAD − $${codeDiscount.toFixed(2)} (${giftCertInfo?.groupPercentOff ? `group code ${giftCode.trim().toUpperCase()}, ${giftCertInfo.groupPercentOff}% off` : giftCertInfo?.percentOff ? `referral code, ${giftCertInfo.percentOff}% off` : "gift certificate"}) = $${Math.max(0, currentPrice - codeDiscount).toFixed(2)} CAD`
+                        : `$${currentPrice} CAD`,
                     ],
                   },
                   {
@@ -1149,18 +1163,22 @@ function WorkshopRegisterFormInner() {
                 onBlur={async () => {
                   const v = giftCode.trim().toUpperCase();
                   if (!v) return;
-                  if (!/^WDA-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(v)) {
-                    setGiftCodeError("Code should be in the format WDA-XXXX-XXXX.");
+                  // Gift/referral codes look like WDA-XXXX-XXXX; office group codes are letters and numbers (e.g. PARKDENTAL15)
+                  if (!/^WDA-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(v) && !/^[A-Z0-9]{4,24}$/.test(v)) {
+                    setGiftCodeError("Please check the code. Gift and referral codes look like WDA-XXXX-XXXX.");
                     return;
                   }
                   setGiftCodeValidating(true);
                   setGiftCodeError("");
                   setGiftCertInfo(null);
                   try {
-                    const res = await fetch(`/api/gift-certificates/validate?code=${encodeURIComponent(v)}`);
+                    const params = new URLSearchParams({ code: v });
+                    if (isOnlineCourse && selectedCourseObj) params.set("courseId", selectedCourseObj._id);
+                    const res = await fetch(`/api/gift-certificates/validate?${params}`);
                     const data = await res.json();
                     if (!res.ok) { setGiftCodeError(data.error ?? "Invalid code."); return; }
-                    setGiftCertInfo({ amount: data.amount, remainingBalance: data.remainingBalance, percentOff: data.percentOff });
+                    setGiftCertInfo({ amount: data.amount, remainingBalance: data.remainingBalance, percentOff: data.percentOff, groupPercentOff: data.groupPercentOff, officeName: data.officeName });
+                    setCodeCheckedFor(isOnlineCourse && selectedCourseObj ? selectedCourseObj._id : "");
                   } catch {
                     setGiftCodeError("Could not check this code. Please try again.");
                   } finally {
@@ -1185,7 +1203,19 @@ function WorkshopRegisterFormInner() {
                   </div>
                 );
               })()}
-              {giftCertInfo && !giftCertInfo.percentOff && (() => {
+              {groupCodeStale && (
+                <p className="mt-1 text-xs" style={{ color: "#E67E22" }}>
+                  You changed the course. Click into the Redeem Code box and out again to re-check your group code.
+                </p>
+              )}
+              {giftCertInfo?.groupPercentOff && !groupCodeStale && (
+                <div className="mt-2 rounded-lg px-3 py-2.5 text-xs" style={{ backgroundColor: "rgba(22,163,74,0.07)", border: "1px solid rgba(22,163,74,0.25)" }}>
+                  <p className="font-semibold" style={{ color: "#16a34a" }}>
+                    ✓ Group code valid{giftCertInfo.officeName ? ` (${giftCertInfo.officeName})` : ""}: {giftCertInfo.groupPercentOff}% off the course price{currentPrice ? ` (−$${codeDiscount.toFixed(2)})` : ""}
+                  </p>
+                </div>
+              )}
+              {giftCertInfo && !giftCertInfo.percentOff && !giftCertInfo.groupPercentOff && (() => {
                 const applied = Math.min(giftCertInfo.remainingBalance, currentPrice);
                 const remainingAfter = giftCertInfo.remainingBalance - applied;
                 return (
@@ -1203,7 +1233,7 @@ function WorkshopRegisterFormInner() {
                 );
               })()}
               <p className="mt-1 text-xs" style={{ color: "rgba(43,48,58,0.45)" }}>
-                Gift certificate or referral code.{" "}
+                Gift certificate, referral code or office group code. One code per registration.{" "}
                 <a href="/gift-certificates" className="underline" style={{ color: "#378ADD" }}>Purchase a gift certificate →</a>
               </p>
               </div>

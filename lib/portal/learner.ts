@@ -165,10 +165,11 @@ export async function getCloverReceipt(id: string, emails: string[]) {
     paidAt: string
     customerEmail?: string
     cloverPaymentId?: string
+    metadataJson?: string
   } | null>(
     `*[_type == "paymentCheckout" && !(_id in path("drafts.**")) && _id == $id && lower(customerEmail) in $emails
        && defined(paidAt) && !(status in ["failed", "declined"])][0]{
-      _id, flow, description, amountTotalCents, paidAt, customerEmail, cloverPaymentId
+      _id, flow, description, amountTotalCents, paidAt, customerEmail, cloverPaymentId, metadataJson
     }`,
     { id, emails },
   )

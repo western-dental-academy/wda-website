@@ -31,6 +31,7 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
     paddingTop: 20,
     paddingBottom: 44,
     paddingHorizontal: 52,
@@ -67,6 +68,23 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   detailValue: { fontSize: 10, fontFamily: 'Helvetica-Bold', color: NAVY },
+  summaryBlock: {
+    maxWidth: 600,
+    borderLeftWidth: 3,
+    borderLeftColor: AMBER,
+    backgroundColor: '#F4F7F9',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    marginBottom: 14,
+  },
+  summaryLabel: {
+    fontSize: 7,
+    color: LIGHT,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    marginBottom: 3,
+  },
+  summaryText: { fontSize: 10.5, color: '#374151', lineHeight: 1.45 },
   badge: {
     borderWidth: 1,
     borderColor: AMBER,
@@ -99,10 +117,15 @@ interface CertProps {
   courseName: string
   completedDate: string
   hours: number
+  summary?: string
   logoDataUrl: string
 }
 
-function CompletionCertDocument({ firstName, lastName, courseName, completedDate, hours, logoDataUrl }: CertProps) {
+function formatHours(hours: number) {
+  return `${hours} ${hours === 1 ? 'hour' : 'hours'}`
+}
+
+function CompletionCertDocument({ firstName, lastName, courseName, completedDate, hours, summary, logoDataUrl }: CertProps) {
   return (
     <Document>
       <Page size="A4" orientation="landscape" style={styles.page}>
@@ -116,8 +139,15 @@ function CompletionCertDocument({ firstName, lastName, courseName, completedDate
         <View style={styles.body} wrap={false}>
           <Text style={styles.certifiesText}>This certifies that</Text>
           <Text style={styles.participantName}>{firstName} {lastName}</Text>
-          <Text style={styles.completedText}>has successfully completed the online refresher course</Text>
+          <Text style={styles.completedText}>has successfully completed the online course</Text>
           <Text style={styles.courseName}>{courseName}</Text>
+
+          {summary ? (
+            <View style={styles.summaryBlock}>
+              <Text style={styles.summaryLabel}>What was covered</Text>
+              <Text style={styles.summaryText}>{summary}</Text>
+            </View>
+          ) : null}
 
           <View style={styles.detailsBlock}>
             <View style={styles.detailItem}>
@@ -129,8 +159,8 @@ function CompletionCertDocument({ firstName, lastName, courseName, completedDate
               <Text style={styles.detailValue}>{completedDate}</Text>
             </View>
             <View style={styles.detailItem}>
-              <Text style={styles.detailLabel}>Duration</Text>
-              <Text style={styles.detailValue}>{hours} {hours === 1 ? 'hour' : 'hours'}</Text>
+              <Text style={styles.detailLabel}>Course Hours</Text>
+              <Text style={styles.detailValue}>{formatHours(hours)}</Text>
             </View>
             <View style={styles.detailItem}>
               <Text style={styles.detailLabel}>Delivery</Text>
@@ -139,7 +169,7 @@ function CompletionCertDocument({ firstName, lastName, courseName, completedDate
           </View>
 
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>ONLINE SELF-PACED REFRESHER COURSE</Text>
+            <Text style={styles.badgeText}>ONLINE SELF-PACED PROFESSIONAL DEVELOPMENT</Text>
           </View>
         </View>
 
@@ -157,8 +187,9 @@ export async function generateCompletionCertificate(params: {
   courseName: string
   completedAt: string
   hours: number
+  summary?: string
 }): Promise<Buffer> {
-  const { firstName, lastName, courseName, completedAt, hours } = params
+  const { firstName, lastName, courseName, completedAt, hours, summary } = params
 
   const completedDate = new Date(completedAt).toLocaleDateString('en-CA', {
     timeZone: 'America/Regina',
@@ -175,6 +206,7 @@ export async function generateCompletionCertificate(params: {
       courseName={courseName}
       completedDate={completedDate}
       hours={hours}
+      summary={summary?.trim() || undefined}
       logoDataUrl={logoDataUrl}
     />
   )

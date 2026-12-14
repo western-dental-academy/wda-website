@@ -134,6 +134,14 @@ export default defineType({
       description: 'Total hours for the certificate of completion',
     }),
     defineField({
+      name: 'certificateSummary',
+      title: 'Certificate Summary',
+      type: 'text',
+      rows: 3,
+      description: 'One or two sentences on what the learner covered. Printed on the Certificate of Completion. Keep under about 300 characters.',
+      validation: (Rule) => Rule.max(400),
+    }),
+    defineField({
       name: 'extensionPrice',
       title: 'Extension Price (CAD)',
       type: 'number',

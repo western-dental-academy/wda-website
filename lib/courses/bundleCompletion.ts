@@ -23,6 +23,7 @@ export async function completeBundleIfDone(parentId: string): Promise<boolean> {
     courseName?: string
     student?: { firstName?: string; lastName?: string; email?: string }
     bundleHours?: number
+    summary?: string
     childTotal: number
     childDone: number
     childHours: number
@@ -30,6 +31,7 @@ export async function completeBundleIfDone(parentId: string): Promise<boolean> {
     `*[_id == $id][0]{
       _id, status, completedAt, courseName, student,
       "bundleHours": course->hours,
+      "summary": course->certificateSummary,
       "childTotal": count(*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id]),
       "childDone":  count(*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id && status == "completed"]),
       "childHours": math::sum(*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id].course->hours)
@@ -48,7 +50,7 @@ export async function completeBundleIfDone(parentId: string): Promise<boolean> {
 
   let pdf: Buffer | null = null
   try {
-    pdf = await generateCompletionCertificate({ firstName, lastName, courseName: name, completedAt, hours })
+    pdf = await generateCompletionCertificate({ firstName, lastName, courseName: name, completedAt, hours, summary: parent.summary })
   } catch (err) {
     console.error('Bundle certificate generation error:', err)
   }

@@ -34,11 +34,13 @@ export async function GET(req: NextRequest) {
         lastName?: string
         hours?: number
         childHours?: number
+        summary?: string
       } | null>(
         `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && _id == $id && lower(student.email) in $emails
            && status == "completed" && defined(completedAt)][0]{
           courseName, completedAt, "firstName": student.firstName, "lastName": student.lastName,
           "hours": course->hours,
+          "summary": course->certificateSummary,
           "childHours": math::sum(*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id].course->hours)
         }`,
         { id, emails },
@@ -50,6 +52,7 @@ export async function GET(req: NextRequest) {
         courseName: e.courseName,
         completedAt: e.completedAt,
         hours: e.hours ?? e.childHours ?? 0,
+        summary: e.summary,
       })
       return pdfResponse(pdf, e.courseName)
     }

@@ -33,6 +33,7 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
     courseName: string
     student: { firstName: string; lastName: string; email: string }
     courseHours?: number
+    certificateSummary?: string
     parentId?: string
   } | null>(
     `*[_type == "courseEnrollment" && !(_id in path("drafts.**"))
@@ -42,6 +43,7 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
       _id, status, completedAt, certificateSent, courseName,
       student{ firstName, lastName, email },
       "courseHours": course->hours,
+      "certificateSummary": course->certificateSummary,
       "parentId": parentEnrollment._ref
     }`,
     { uid: moodleUserId, cid: moodleCourseId }
@@ -71,6 +73,7 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
       courseName:  enrollment.courseName,
       completedAt,
       hours,
+      summary:     enrollment.certificateSummary,
     })
   } catch (err) {
     console.error('Completion certificate generation error:', err)
@@ -102,6 +105,7 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
     <p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">
       Congratulations on completing <strong>${enrollment.courseName}</strong>!
       Your Certificate of Completion is attached to this email.
+      It shows the course hours, so please keep it for your continuing education records.
     </p>
     <p style="color:#374151;font-size:13px;line-height:1.6;margin:0 0 24px;">
       Questions? <a href="mailto:info@westerndentalacademy.com" style="color:#378ADD;">info@westerndentalacademy.com</a>

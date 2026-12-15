@@ -7,6 +7,8 @@ import { workshopInstructions } from '@/lib/workshops/emails'
 // Which reminders a registrant gets:
 //   in-person: 1 week before + 24 hours before
 //   virtual:   24 hours before + 1 hour before (with how to find their Teams link)
+//   both:      a follow-up 15 minutes after the session ends, only when the
+//              offering has a Follow-Up Email (followUpMessage) in Sanity
 //
 // Vercel's Hobby plan only allows a once-a-day cron, so the daily run (and the
 // registration success page, for late sign-ups) hands Resend every reminder
@@ -33,6 +35,14 @@ const DAY = 24 * HOUR
 const HORIZON = 26 * HOUR
 
 export type ReminderKind = 'week' | 'day' | 'hour'
+// 'followup': after the session, for offerings with a Follow-Up Email set
+export type EmailKind = ReminderKind | 'followup'
+
+// Follow-up timing: session start + its length (default 60 min) + 15 min.
+// A follow-up whose time was missed is still sent within this window.
+const DEFAULT_DURATION_MIN = 60
+const FOLLOW_UP_DELAY_MIN = 15
+const FOLLOW_UP_CATCH_UP = DAY
 
 const REMINDERS: Record<ReminderKind, {
   offset: number
@@ -58,6 +68,7 @@ interface ReminderRegistration {
   reminderWeekScheduledFor?: string
   reminderDayScheduledFor?: string
   reminderHourScheduledFor?: string
+  followUpScheduledFor?: string
   date: {
     _id: string
     date: string
@@ -65,6 +76,8 @@ interface ReminderRegistration {
     teamsWebinarId?: string
     title?: string
     includesFood?: boolean
+    durationMinutes?: number
+    followUpMessage?: string
   }
 }
 
@@ -74,7 +87,7 @@ export interface PlannedReminder {
   email: string
   workshop: string
   delivery: 'in-person' | 'virtual'
-  kind: ReminderKind
+  kind: EmailKind
   eventStart: string
   sendAt: string
   sendNow: boolean
@@ -83,7 +96,7 @@ export interface PlannedReminder {
 export interface ReminderRunResult {
   planned: PlannedReminder[]
   sent: number
-  failed: { registrationId: string; kind: ReminderKind; error: string }[]
+  failed: { registrationId: string; kind: EmailKind; error: string }[]
   teamsIssues: { name: string; email: string; workshop: string; problem: string }[]
   dryRun: boolean
 }
@@ -134,6 +147,39 @@ export function planReminders(reg: ReminderRegistration, now: Date): PlannedRemi
     })
   }
   return out
+}
+
+// The after-session follow-up, if this offering has one and it is due. Exported for tests.
+export function planFollowUp(reg: ReminderRegistration, now: Date): PlannedReminder | null {
+  if (!reg.date.followUpMessage?.trim() || reg.followUpScheduledFor) return null
+  const start = new Date(reg.date.date).getTime()
+  if (!Number.isFinite(start)) return null
+
+  const nowMs = now.getTime()
+  const minutes = (reg.date.durationMinutes || DEFAULT_DURATION_MIN) + FOLLOW_UP_DELAY_MIN
+  const target = start + minutes * 60 * 1000
+  if (target > nowMs + HORIZON) return null // a later run will pick it up
+
+  let sendAt = target
+  let sendNow = false
+  if (target <= nowMs + 60 * 1000) {
+    // Missed (e.g. a cron run failed): still send it, but not days late
+    if (nowMs - target > FOLLOW_UP_CATCH_UP) return null
+    sendAt = nowMs
+    sendNow = true
+  }
+
+  return {
+    registrationId: reg._id,
+    name: `${reg.firstName} ${reg.lastName}`.trim(),
+    email: reg.email,
+    workshop: reg.workshop,
+    delivery: reg.deliveryMethod === 'virtual' ? 'virtual' : 'in-person',
+    kind: 'followup',
+    eventStart: reg.date.date,
+    sendAt: new Date(sendAt).toISOString(),
+    sendNow,
+  }
 }
 
 // ── Formatting ──────────────────────────────────────────────────────────────
@@ -234,6 +280,54 @@ export function reminderHtml(opts: {
     </div>`
 }
 
+// ── Follow-up email ─────────────────────────────────────────────────────────
+
+export function followUpSubject(title: string): string {
+  return `Thank you for joining: ${title}`
+}
+
+// Escape, then turn http(s):// and www. addresses into links. Trailing
+// punctuation (a full stop after a URL) stays outside the link.
+function linkify(escaped: string): string {
+  return escaped.replace(/\b(?:https?:\/\/|www\.)[^\s<]+/g, (match) => {
+    const trail = match.match(/[.,;:!?)]+$/)?.[0] ?? ''
+    const url = trail ? match.slice(0, -trail.length) : match
+    const href = url.startsWith('www.') ? `https://${url}` : url
+    return `<a href="${href}" style="color:#378ADD;">${url}</a>${trail}`
+  })
+}
+
+/** Staff-written follow-up text: blank lines split paragraphs, single newlines become line breaks. */
+export function followUpParagraphs(message: string): string {
+  return message
+    .replace(/\r\n?/g, '\n')
+    .split(/\n\s*\n/)
+    .map(p => p.trim())
+    .filter(Boolean)
+    .map(p => `<p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">${linkify(esc(p)).replace(/\n/g, '<br/>')}</p>`)
+    .join('\n        ')
+}
+
+export function followUpHtml(opts: { firstName: string; title: string; message: string }): string {
+  return `
+    <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;">
+      <div style="background-color:#1E3560;padding:28px 32px;">
+        <h1 style="color:#ffffff;margin:0;font-size:20px;font-weight:700;">Thank you for joining us</h1>
+        <p style="color:rgba(255,255,255,0.5);margin:8px 0 0;font-size:13px;">${esc(opts.title)}</p>
+      </div>
+      <div style="padding:32px;background:#ffffff;border:1px solid #e5e7eb;">
+        <p style="color:#1E3560;font-size:15px;margin:0 0 16px;">Hi ${esc(opts.firstName)},</p>
+        ${followUpParagraphs(opts.message)}
+        <p style="color:#374151;font-size:14px;line-height:1.6;margin-top:16px;">
+          Questions? Reply to this email or write to <a href="mailto:info@westerndentalacademy.com" style="color:#378ADD;">info@westerndentalacademy.com</a>.
+        </p>
+      </div>
+      <div style="padding:16px 32px;background-color:#F4F7F9;text-align:center;">
+        <p style="color:#9ca3af;font-size:11px;margin:0;">You're receiving this because you registered for this event. Western Dental Academy — westerndentalacademy.com</p>
+      </div>
+    </div>`
+}
+
 // ── Run ─────────────────────────────────────────────────────────────────────
 
 const REG_PROJECTION = `{
@@ -241,25 +335,31 @@ const REG_PROJECTION = `{
   "registeredAt": coalesce(registeredAt, _createdAt),
   teamsRegistrationId, teamsRegistrationError,
   reminderWeekScheduledFor, reminderDayScheduledFor, reminderHourScheduledFor,
+  followUpScheduledFor,
   "date": *[_type == "workshopDate" && _id == ^.workshopDateId][0]{
     _id, date, active,
     "teamsWebinarId": coalesce(teamsWebinarId, offering->teamsWebinarId),
     "title": offering->title,
-    "includesFood": offering->includesFood
+    "includesFood": offering->includesFood,
+    "durationMinutes": offering->durationMinutes,
+    "followUpMessage": offering->followUpMessage
   }
 }`
 
 async function fetchCandidates(now: Date, registrationIds?: string[]): Promise<ReminderRegistration[]> {
+  // Sessions that started up to a few days ago are included for their follow-ups
+  // (planReminders skips anything that has started)
+  const since = new Date(now.getTime() - 2 * DAY).toISOString()
   const until = new Date(now.getTime() + 7 * DAY + HORIZON).toISOString()
   const idFilter = registrationIds?.length ? '&& _id in $ids' : ''
   const regs = await sanity.fetch<ReminderRegistration[]>(
     `*[_type == "workshopRegistration" && !(_id in path("drafts.**"))
        && stripePaymentStatus == "paid" && defined(workshopDateId) && defined(email)
        && workshopDateId in *[_type == "workshopDate" && !(_id in path("drafts.**"))
-            && active != false && date > $now && date <= $until]._id
+            && active != false && date > $since && date <= $until]._id
        ${idFilter}
      ]${REG_PROJECTION}`,
-    { now: now.toISOString(), until, ids: registrationIds ?? [] },
+    { since, until, ids: registrationIds ?? [] },
   )
   return regs.filter(r => r.date?.date)
 }
@@ -275,7 +375,11 @@ export async function runWorkshopReminders(opts: {
 
   const planned: PlannedReminder[] = []
   const byId = new Map(regs.map(r => [r._id, r]))
-  for (const r of regs) planned.push(...planReminders(r, now))
+  for (const r of regs) {
+    planned.push(...planReminders(r, now))
+    const followUp = planFollowUp(r, now)
+    if (followUp) planned.push(followUp)
+  }
 
   // Virtual registrants whose Teams sign-up didn't work won't have a link from
   // Microsoft. Flag them to staff when their 24-hour reminder goes out.
@@ -302,19 +406,31 @@ export async function runWorkshopReminders(opts: {
         from: FROM,
         to: p.email,
         replyTo: STAFF_INBOX,
-        subject: reminderSubject(p.kind, p.workshop, p.delivery),
-        html: reminderHtml({
-          kind: p.kind,
-          firstName: r.firstName,
-          workshop: p.workshop,
-          delivery: p.delivery,
-          eventStart: p.eventStart,
-          includesFood: r.date.includesFood,
-        }),
+        ...(p.kind === 'followup'
+          ? {
+              subject: followUpSubject(r.date.title || p.workshop),
+              html: followUpHtml({
+                firstName: r.firstName,
+                title: r.date.title || p.workshop,
+                message: r.date.followUpMessage ?? '',
+              }),
+            }
+          : {
+              subject: reminderSubject(p.kind, p.workshop, p.delivery),
+              html: reminderHtml({
+                kind: p.kind,
+                firstName: r.firstName,
+                workshop: p.workshop,
+                delivery: p.delivery,
+                eventStart: p.eventStart,
+                includesFood: r.date.includesFood,
+              }),
+            }),
         ...(p.sendNow ? {} : { scheduledAt: p.sendAt }),
       })
       if (error) throw new Error(error.message)
-      await sanity.patch(p.registrationId).set({ [REMINDERS[p.kind].field]: p.sendAt }).commit()
+      const field = p.kind === 'followup' ? 'followUpScheduledFor' : REMINDERS[p.kind].field
+      await sanity.patch(p.registrationId).set({ [field]: p.sendAt }).commit()
       result.sent++
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)

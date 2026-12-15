@@ -77,6 +77,20 @@ export default defineType({
       description: 'The Teams webinar ID from the event share link. Used to auto-register virtual attendees.',
     }),
     defineField({
+      name: 'durationMinutes',
+      title: 'Session Length (minutes)',
+      type: 'number',
+      description: 'Length of each session in minutes. Used to time the follow-up email (60 if blank).',
+      validation: Rule => Rule.min(1).integer(),
+    }),
+    defineField({
+      name: 'followUpMessage',
+      title: 'Follow-Up Email',
+      type: 'text',
+      rows: 8,
+      description: 'Follow-up email sent to every registrant 15 minutes after their session ends. Blank = no follow-up. Blank lines separate paragraphs; URLs become links.',
+    }),
+    defineField({
       name: 'includesFood',
       title: 'Includes Food (Beverages/Snacks/Lunch)',
       type: 'boolean',

@@ -304,6 +304,13 @@ export default defineType({
       description: 'When the 1-hour reminder email with Teams joining help was scheduled to arrive (virtual only). Set automatically.',
     }),
     defineField({
+      name: 'followUpScheduledFor',
+      title: 'Follow-Up Email Sent For',
+      type: 'datetime',
+      readOnly: true,
+      description: 'When the after-session follow-up email was scheduled to arrive (offerings with a Follow-Up Email only). Set automatically.',
+    }),
+    defineField({
       name: 'confirmationSentAt',
       title: 'Confirmation Sent At',
       type: 'datetime',

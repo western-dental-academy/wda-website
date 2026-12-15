@@ -242,6 +242,8 @@ function WorkshopOfferingCard({
     priceDisplay = staticContent.priceOverride;
   } else if (offering.hasVirtualOption && offering.virtualPrice != null && offering.price != null) {
     priceDisplay = `$${offering.price} in-person · $${offering.virtualPrice} virtual`;
+  } else if (offering.price === 0 || (offering.price == null && offering.virtualPrice === 0)) {
+    priceDisplay = "Free";
   } else if (offering.price != null) {
     priceDisplay = `$${offering.price} CAD`;
   }

@@ -14,9 +14,10 @@ export const metadata: Metadata = {
 export default async function SuccessPage({
   searchParams,
 }: {
-  searchParams: Promise<{ session_id?: string; id?: string; ids?: string; gift_redeemed?: string }>;
+  searchParams: Promise<{ session_id?: string; id?: string; ids?: string; gift_redeemed?: string; free?: string }>;
 }) {
-  const { session_id: sessionId, id: legacyId, ids: idsRaw, gift_redeemed: giftRedeemed } = await searchParams;
+  const { session_id: sessionId, id: legacyId, ids: idsRaw, gift_redeemed: giftRedeemed, free } = await searchParams;
+  const isFree = free === "1";
 
   // Support both new multi-registrant (?ids=) and legacy single-registrant (?id=)
   const ids = idsRaw
@@ -31,8 +32,8 @@ export default async function SuccessPage({
   let confirmed = false;
   let pending = false;
 
-  // Gift-covered free checkout: already marked paid + redeemed in checkout route
-  if (giftRedeemed === '1' && ids.length > 0 && !sessionId) {
+  // Gift-covered checkout or free event: already marked paid in the checkout route
+  if ((giftRedeemed === '1' || isFree) && ids.length > 0 && !sessionId) {
     try {
       const idList = ids.map(id => `"${id}"`).join(",");
       registrations = await sanity.fetch<RegistrationRecord[]>(
@@ -46,8 +47,9 @@ export default async function SuccessPage({
       if (giftPaid && !registrations.some(r => r.confirmationSentAt)) {
         const sentAt = new Date().toISOString();
         await Promise.all(registrations.map(r => sanity.patch(r._id).set({ confirmationSentAt: sentAt }).commit()));
-        await sendRegistrationFollowUps(registrations, 0, true);
-        for (const r of registrations) await rewardReferrer(r._id);
+        // Free events get no receipt and earn no referral reward
+        await sendRegistrationFollowUps(registrations, 0, !isFree);
+        if (!isFree) for (const r of registrations) await rewardReferrer(r._id);
       }
     } catch (err) {
       console.error("Gift-redeemed fetch error:", err);
@@ -102,7 +104,7 @@ export default async function SuccessPage({
           {confirmed && primary && (
             <p className="text-center text-sm mb-6" style={{ color: "rgba(43,48,58,0.65)" }}>
               Thank you, <strong style={{ color: "#1E3560" }}>{primary.firstName}</strong>.{" "}
-              Your payment has been received and your spot is confirmed.
+              {isFree ? "Your spot is confirmed." : "Your payment has been received and your spot is confirmed."}
             </p>
           )}
 

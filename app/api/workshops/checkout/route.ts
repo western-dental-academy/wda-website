@@ -223,6 +223,20 @@ export async function POST(req: NextRequest) {
     const idsParam = registrationIds.join(',')
     const primaryItem = items.find(i => i.isPrimary) ?? items[0]
 
+    // Free events (e.g. a free Teams webinar, virtualPrice 0 in Sanity): nothing to
+    // pay, so skip the payment page and codes, mark paid and confirm right away.
+    if (subtotalCents === 0) {
+      await Promise.all(
+        registrationIds.map(id =>
+          client.patch(id).set({ stripePaymentStatus: 'paid', paymentProvider: 'free' }).commit()
+        )
+      )
+      return Response.json({
+        free: true,
+        successUrl: `${siteUrl}/register/success?ids=${idsParam}&free=1`,
+      })
+    }
+
     // Gift certificate validation
     let giftDiscountCents = 0
     let validatedGiftCode: string | undefined

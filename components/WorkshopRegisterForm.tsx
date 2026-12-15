@@ -185,6 +185,18 @@ function WorkshopRegisterFormInner() {
   const [referrer, setReferrer] = useState({ firstName: "", lastName: "", email: "" });
   const [onlineCourses, setOnlineCourses] = useState<Array<{ _id: string; title: string; price: number; moodleCourseId: number; accessDurationDays: number; hours: number }>>([]);
 
+  // Offerings with a price in WORKSHOP_PRICES, plus any online-only event
+  // (Teams webinar) with an upcoming date, priced from its Sanity virtualPrice.
+  // A free webinar therefore needs no code change: virtualPrice 0 in Sanity.
+  const workshopOptions = [
+    ...WORKSHOP_OPTIONS,
+    ...[...new Map(
+      workshopDates
+        .filter(d => d.virtualOnly && d.workshop && !(d.workshop in WORKSHOP_PRICES))
+        .map(d => [d.workshop, { label: d.workshop, price: d.virtualPrice ?? 0 }] as const),
+    ).values()],
+  ];
+
   useEffect(() => {
     // Online-only events (Teams webinars) are always virtual
     const virtualOnly = workshopDates.some(d => d.workshop === form.workshop && d.virtualOnly);
@@ -222,7 +234,7 @@ function WorkshopRegisterFormInner() {
     }
 
     // Event auto-select
-    const match = WORKSHOP_OPTIONS.find(o => o.label === preselectedOffering);
+    const match = workshopOptions.find(o => o.label === preselectedOffering);
     if (!match) return;
     didAutoselect.current = true;
     setSelectedCategory("event");
@@ -269,7 +281,7 @@ function WorkshopRegisterFormInner() {
   // ── Derived values ──────────────────────────────────────────────────────────
 
   const workshopsForCategory = selectedCategory
-    ? WORKSHOP_OPTIONS.filter(opt =>
+    ? workshopOptions.filter(opt =>
         workshopDates.some(d => {
           const catMatch = selectedCategory === 'event'
             ? (d.category === 'workshop' || d.category === 'guest-speaker')
@@ -382,6 +394,8 @@ function WorkshopRegisterFormInner() {
     : deliveryMethod === "virtual" && selectedDateObj?.virtualPrice != null
       ? selectedDateObj.virtualPrice
       : WORKSHOP_PRICES[form.workshop] ?? 0;
+  // A free event (e.g. a free Teams webinar): no payment, no codes, no referral reward
+  const isFreeEvent = !isOnlineCourse && !!form.workshop && !isBundle && currentPrice === 0;
   const offeringTitle = isOnlineCourse ? (selectedCourseObj?.title ?? "") : form.workshop;
   // A group code checked against another course must be checked again
   const groupCodeStale = !!giftCertInfo?.groupPercentOff && codeCheckedFor !== (selectedCourseObj?._id ?? "");
@@ -474,9 +488,9 @@ function WorkshopRegisterFormInner() {
       officeId: office.officeId || undefined,
       officeOther: office.officeOther.trim() || undefined,
       // Refer-a-friend is for professional development only, not the National Board workshop
-      referredByFirstName: (!isNationalBoard && referrer.firstName.trim()) || undefined,
-      referredByLastName: (!isNationalBoard && referrer.lastName.trim()) || undefined,
-      referredByEmail: (!isNationalBoard && referrer.email.trim()) || undefined,
+      referredByFirstName: (!isNationalBoard && !isFreeEvent && referrer.firstName.trim()) || undefined,
+      referredByLastName: (!isNationalBoard && !isFreeEvent && referrer.lastName.trim()) || undefined,
+      referredByEmail: (!isNationalBoard && !isFreeEvent && referrer.email.trim()) || undefined,
       isPrimary: true,
       deliveryMethod,
       dietaryRestrictions: (deliveryMethod === 'in-person' && selectedDateObj?.includesFood && form.dietaryRestrictions.trim())
@@ -508,7 +522,7 @@ function WorkshopRegisterFormInner() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           items,
-          ...(giftCode.trim() ? { giftCode: giftCode.trim().toUpperCase() } : {}),
+          ...(giftCode.trim() && !isFreeEvent ? { giftCode: giftCode.trim().toUpperCase() } : {}),
         }),
       });
       const result = await res.json();
@@ -609,7 +623,7 @@ function WorkshopRegisterFormInner() {
                       className="mt-1.5 hidden sm:block text-[11px] font-semibold"
                       style={{ color: current ? "#1E3560" : done ? "rgba(30,53,96,0.6)" : "rgba(30,53,96,0.3)" }}
                     >
-                      {done ? "✓ " : ""}{s.label}
+                      {done ? "✓ " : ""}{isFreeEvent && n === STEPS.length ? "Review" : s.label}
                     </span>
                   </button>
                 </li>
@@ -621,10 +635,10 @@ function WorkshopRegisterFormInner() {
         {/* Step header */}
         <div className="mb-7">
           <h2 className="text-xl font-bold mb-1" style={{ color: "#1E3560", fontFamily: "var(--font-montserrat), sans-serif" }}>
-            {STEPS[step - 1].title}
+            {isFreeEvent && step === STEPS.length ? "Review and Register" : STEPS[step - 1].title}
           </h2>
           <p className="text-sm" style={{ color: "rgba(43,48,58,0.55)" }}>
-            {STEPS[step - 1].blurb}
+            {isFreeEvent && step === STEPS.length ? "Check your details, then register. This event is free." : STEPS[step - 1].blurb}
           </p>
         </div>
 
@@ -702,7 +716,9 @@ function WorkshopRegisterFormInner() {
                                   ? o.label
                                   : WORKSHOP_SERIES[o.label]
                                     ? `${o.label} — $${o.price} per session or ${WORKSHOP_SERIES[o.label].bundleLabel.toLowerCase()} for $${WORKSHOP_SERIES[o.label].bundlePrice}`
-                                    : `${o.label} — $${o.price} CAD`}
+                                    : o.price === 0
+                                      ? `${o.label} — Free`
+                                      : `${o.label} — $${o.price} CAD`}
                               </option>
                             );
                           })
@@ -952,8 +968,8 @@ function WorkshopRegisterFormInner() {
                 </p>
               </div>
 
-              {/* Refer-a-friend (professional development only) */}
-              {!isNationalBoard && (
+              {/* Refer-a-friend (professional development only, not free events) */}
+              {!isNationalBoard && !isFreeEvent && (
                 <div className="mb-5">
                   <FieldLabel htmlFor="reg-referrerFirstName" optional>Who referred you?</FieldLabel>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1042,7 +1058,7 @@ function WorkshopRegisterFormInner() {
                         : !isOnlineCourse && selectedDateObj?.hasVirtualOption ? (deliveryMethod === "virtual" ? "Virtual" : "In-person") : "",
                       codeDiscount > 0
                         ? `$${currentPrice} CAD − $${codeDiscount.toFixed(2)} (${giftCertInfo?.groupPercentOff ? `group code ${giftCode.trim().toUpperCase()}, ${giftCertInfo.groupPercentOff}% off` : giftCertInfo?.percentOff ? `referral code, ${giftCertInfo.percentOff}% off` : "gift certificate"}) = $${Math.max(0, currentPrice - codeDiscount).toFixed(2)} CAD`
-                        : `$${currentPrice} CAD`,
+                        : isFreeEvent ? "Free" : `$${currentPrice} CAD`,
                     ],
                   },
                   {
@@ -1149,7 +1165,8 @@ function WorkshopRegisterFormInner() {
                 </span>
               </label>
 
-              {/* Redeem code: gift certificate or referral code, on any course or event */}
+              {/* Redeem code: gift certificate or referral code, on any course or event (not free events) */}
+              {!isFreeEvent && (
               <div className="mt-6 pt-5 border-t" style={{ borderColor: "rgba(30,53,96,0.08)" }}>
               <label htmlFor="gc-code" className="block text-xs font-semibold mb-1.5" style={{ color: "#1E3560" }}>
                 Redeem Code{" "}
@@ -1237,6 +1254,7 @@ function WorkshopRegisterFormInner() {
                 <a href="/gift-certificates" className="underline" style={{ color: "#378ADD" }}>Purchase a gift certificate →</a>
               </p>
               </div>
+              )}
             </div>
           )}
 
@@ -1336,7 +1354,7 @@ function WorkshopRegisterFormInner() {
                     aria-busy={redirecting || checkingCapacity}
                   >
                     {redirecting ? (
-                      <><Spinner />Redirecting to checkout…</>
+                      <><Spinner />{isFreeEvent ? "Registering…" : "Redirecting to checkout…"}</>
                     ) : checkingCapacity ? (
                       <><Spinner />Checking availability…</>
                     ) : (
@@ -1352,7 +1370,9 @@ function WorkshopRegisterFormInner() {
               </div>
               {step === STEPS.length && (
                 <p className="mt-3 text-[10px] text-center" style={{ color: "rgba(43,48,58,0.4)" }}>
-                  Secure online card checkout. A confirmation email will be sent to you after payment.
+                  {isFreeEvent
+                    ? "Free event, no payment needed. A confirmation email will be sent to you right away."
+                    : "Secure online card checkout. A confirmation email will be sent to you after payment."}
                 </p>
               )}
             </div>

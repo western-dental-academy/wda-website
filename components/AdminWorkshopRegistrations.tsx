@@ -72,6 +72,11 @@ function fmtTime(iso: string): string {
   });
 }
 
+// Session date + start time, so two sessions on the same day get distinct labels
+function fmtSession(iso: string): string {
+  return `${fmtDate(iso)}, ${fmtTime(iso)}`;
+}
+
 function downloadCSV(group: DateGroup, canViewFinancials: boolean) {
   const headers = ["Name", "Email", "Workshop", "Date", ...(canViewFinancials ? ["Payment Status"] : []), "Checked In", "Checked In At"];
   const rows = group.registrations.map((r) => [
@@ -93,7 +98,7 @@ function downloadCSV(group: DateGroup, canViewFinancials: boolean) {
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  const dateLabel = fmtDate(group.date).replace(/,/g, "").replace(/\s+/g, "-");
+  const dateLabel = fmtSession(group.date).replace(/[,.]/g, "").replace(/:/g, "").replace(/\s+/g, "-");
   a.href = url;
   a.download = `workshop-registrations-${dateLabel}.csv`;
   a.click();
@@ -712,7 +717,7 @@ export default function AdminWorkshopRegistrations({ groups, canViewFinancials }
               }}
               title={past ? "Past date" : undefined}
             >
-              {fmtDate(g.date)}
+              {fmtSession(g.date)}
               <span
                 className="ml-2 rounded-full px-1.5 py-0.5 text-[10px]"
                 style={{

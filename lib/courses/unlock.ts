@@ -76,18 +76,25 @@ export async function unlockCourses(opts: { moodleUserId?: number } = {}): Promi
         continue
       }
 
-      // Completed on the website (completion webhook) counts too
-      let complete = false
-      if (e.parentId) {
-        const done = await client.fetch<number>(
-          `count(*[_type == "courseEnrollment" && !(_id in path("drafts.**"))
-             && parentEnrollment._ref == $parent && course._ref == $prereq && status == "completed"])`,
-          { parent: e.parentId, prereq: e.prereqId }
-        )
-        complete = done > 0
-      }
+      // The prerequisite's own enrolment in this certificate. Completed on the
+      // website (completion webhook) counts too.
+      const prereqStatuses = e.parentId
+        ? await client.fetch<string[]>(
+            `*[_type == "courseEnrollment" && !(_id in path("drafts.**"))
+               && parentEnrollment._ref == $parent && course._ref == $prereq].status`,
+            { parent: e.parentId, prereq: e.prereqId }
+          )
+        : []
+      let complete = prereqStatuses.includes('completed')
       if (!complete && e.prereqMoodleCourseId) {
-        complete = await isCourseCompleteInMoodle(e.moodleUserId, e.prereqMoodleCourseId)
+        try {
+          complete = await isCourseCompleteInMoodle(e.moodleUserId, e.prereqMoodleCourseId)
+        } catch (err) {
+          // A prerequisite that is still locked has no Moodle enrolment yet, so
+          // Moodle answers "usernotenroled". That's expected: keep waiting. If
+          // the prerequisite should be open, it's a real problem, so report it.
+          if (!prereqStatuses.includes('locked') || !String(err).includes('usernotenroled')) throw err
+        }
       }
 
       if (!complete) {

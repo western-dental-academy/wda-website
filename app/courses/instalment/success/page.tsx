@@ -49,6 +49,18 @@ async function InstalmentSuccessContent({ sessionId }: { sessionId: string }) {
   const result = await runFulfilmentOnce(s, () => fulfilCourseInstalment(s))
   if (!result) notFound()
 
+  if (result.duplicate) {
+    return (
+      <Shell title="Payment Made Twice">
+        <p className="text-sm" style={{ color: 'rgba(43,48,58,0.65)' }}>
+          Payment {result.number} for <strong>{result.courseName}</strong> had already been made, so this was an extra charge.
+          We&apos;ve let our team know and they will contact you about it. You can also reach us at{' '}
+          <a href="mailto:info@westerndentalacademy.com" style={{ color: '#378ADD' }}>info@westerndentalacademy.com</a> or 587-269-1644.
+        </p>
+      </Shell>
+    )
+  }
+
   const total = result.plan.instalments.length
   const next = nextUnpaid(result.plan)
 
@@ -81,6 +93,16 @@ async function InstalmentSuccessInner({ searchParams }: { searchParams: Promise<
       <Shell title="Already Paid">
         <p className="text-sm" style={{ color: 'rgba(43,48,58,0.65)' }}>
           This payment has already been made. Thank you! Check your email for your receipt.
+        </p>
+      </Shell>
+    )
+  }
+  if (state === 'try-again') {
+    return (
+      <Shell title="Payment Page Not Available">
+        <p className="text-sm" style={{ color: 'rgba(43,48,58,0.65)' }}>
+          We couldn&apos;t open the payment page and you have not been charged. Please try your link again in a few minutes, or contact us at{' '}
+          <a href="mailto:info@westerndentalacademy.com" style={{ color: '#378ADD' }}>info@westerndentalacademy.com</a> or 587-269-1644.
         </p>
       </Shell>
     )

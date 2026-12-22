@@ -43,10 +43,14 @@ export async function POST(req: NextRequest) {
     moodleCourseId?: number
     accessExpiresAt?: string
     status: string
+    children: Array<{ _id: string; moodleUserId?: number; moodleCourseId?: number; accessExpiresAt?: string }>
   } | null>(
     `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && _id == $id][0]{
       _id, moodleUserId, accessExpiresAt, status,
-      "moodleCourseId": course->moodleCourseId
+      "moodleCourseId": course->moodleCourseId,
+      "children": *[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id && status == "suspended"]{
+        _id, accessExpiresAt, "moodleUserId": coalesce(moodleUserId, ^.moodleUserId), "moodleCourseId": course->moodleCourseId
+      }
     }`,
     { id: enrollmentId }
   )
@@ -59,8 +63,16 @@ export async function POST(req: NextRequest) {
       const expiresAt = enrollment.accessExpiresAt ? new Date(enrollment.accessExpiresAt) : new Date(Date.now() + 21 * 24 * 60 * 60 * 1000)
       await reactivateUserEnrollment(enrollment.moodleUserId, enrollment.moodleCourseId, expiresAt)
     }
+    // Certificate: reopen each course that was suspended with it
+    for (const child of enrollment.children ?? []) {
+      if (child.moodleUserId && child.moodleCourseId) {
+        const until = child.accessExpiresAt ?? enrollment.accessExpiresAt
+        await reactivateUserEnrollment(child.moodleUserId, child.moodleCourseId, until ? new Date(until) : new Date(Date.now() + 21 * 24 * 60 * 60 * 1000))
+      }
+      await client.patch(child._id).set({ status: 'active' }).commit()
+    }
     await client.patch(enrollment._id).set({ status: 'active' }).commit()
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true, childIds: (enrollment.children ?? []).map(c => c._id) })
   } catch (err) {
     console.error('Reactivate error:', err)
     return NextResponse.json({ error: String(err) }, { status: 500 })

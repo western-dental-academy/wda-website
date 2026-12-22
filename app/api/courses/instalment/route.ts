@@ -32,7 +32,8 @@ export async function GET(req: NextRequest) {
     student?: { firstName?: string; lastName?: string; email?: string; phone?: string }
     paymentPlan?: PaymentPlan
   } | null>(
-    `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && _id == $id][0]{ _id, courseName, student, paymentPlan }`,
+    `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && _id == $id
+       && stripePaymentStatus == "paid"][0]{ _id, courseName, student, paymentPlan }`,
     { id: enrollmentId },
   )
   const instalments = enrollment?.paymentPlan?.instalments ?? []
@@ -40,34 +41,42 @@ export async function GET(req: NextRequest) {
   if (!enrollment || !requested) return done('invalid')
   if (requested.status === 'paid') return done('already-paid')
 
-  // Payments go in order: if an earlier one is still unpaid, take that one first
-  const inst = instalments.find(i => i.status !== 'paid' && i.number < number) ?? requested
+  // Payments go in order: if an earlier one is still unpaid, take that one first.
+  // (Payment 1 was made at registration, or there would be no paid enrolment.)
+  const inst = instalments.find(i => i.status !== 'paid' && i.number > 1 && i.number < number) ?? requested
   const total = instalments.length
   const courseName = enrollment.courseName ?? 'Online course'
 
-  const session = await createCheckout({
-    flow: 'course-instalment',
-    lineItems: [{
-      name: `${courseName} — Payment ${inst.number} of ${total}`,
-      description: `Pay in 3: payment ${inst.number} of ${total}`,
-      amountCents: inst.amountCents,
-    }],
-    customer: {
-      firstName: enrollment.student?.firstName,
-      lastName:  enrollment.student?.lastName,
-      phone:     enrollment.student?.phone,
-    },
-    customerEmail: enrollment.student?.email,
-    metadata: {
-      type:         'course_instalment',
-      enrollmentId: enrollment._id,
-      instalment:   String(inst.number),
-      courseName,
-      studentEmail: enrollment.student?.email ?? '',
-    },
-    successUrl: `${origin}/courses/instalment/success?session_id={SESSION}`,
-    cancelUrl:  `${origin}/portal`,
-  })
+  let url: string
+  try {
+    const session = await createCheckout({
+      flow: 'course-instalment',
+      lineItems: [{
+        name: `${courseName} — Payment ${inst.number} of ${total}`,
+        description: `Pay in 3: payment ${inst.number} of ${total}`,
+        amountCents: inst.amountCents,
+      }],
+      customer: {
+        firstName: enrollment.student?.firstName,
+        lastName:  enrollment.student?.lastName,
+        phone:     enrollment.student?.phone,
+      },
+      customerEmail: enrollment.student?.email,
+      metadata: {
+        type:         'course_instalment',
+        enrollmentId: enrollment._id,
+        instalment:   String(inst.number),
+        courseName,
+        studentEmail: enrollment.student?.email ?? '',
+      },
+      successUrl: `${origin}/courses/instalment/success?session_id={SESSION}`,
+      cancelUrl:  `${origin}/portal`,
+    })
+    url = session.url
+  } catch (err) {
+    console.error('Instalment checkout error:', enrollment._id, inst.number, err)
+    return done('try-again')
+  }
 
-  return NextResponse.redirect(session.url)
+  return NextResponse.redirect(url)
 }

@@ -7,6 +7,9 @@ export const PLAN_INTERVAL_DAYS = 30
 export const PLAN_REMINDER_DAYS_BEFORE = 5
 // Staff hear about a payment this many days after it was due
 export const PLAN_OVERDUE_DAYS = 3
+// While it stays unpaid, the overdue notice repeats weekly, up to this many times
+export const PLAN_OVERDUE_REPEAT_DAYS = 7
+export const PLAN_OVERDUE_MAX_NOTICES = 3
 
 // Splits a total into three payments; the last one takes the odd cents.
 export function splitInstalments(totalCents: number, count = PLAN_INSTALMENTS): number[] {

@@ -137,7 +137,8 @@ export default defineType({
               defineField({ name: 'paidAt',              title: 'Paid At',                  type: 'datetime' }),
               defineField({ name: 'checkoutId',          title: 'Checkout / Session ID',    type: 'string' }),
               defineField({ name: 'reminderSentAt',      title: 'Reminder Sent At',         type: 'datetime' }),
-              defineField({ name: 'overdueNoticeSentAt', title: 'Overdue Notice Sent At',   type: 'datetime' }),
+              defineField({ name: 'overdueNoticeSentAt', title: 'Last Overdue Notice At',   type: 'datetime' }),
+              defineField({ name: 'overdueNoticeCount',  title: 'Overdue Notices Sent',     type: 'number' }),
             ],
             preview: {
               select: { number: 'number', amountCents: 'amountCents', dueDate: 'dueDate', status: 'status' },
@@ -152,6 +153,7 @@ export default defineType({
         }),
         defineField({ name: 'complete',    title: 'All Payments Made', type: 'boolean' }),
         defineField({ name: 'completedAt', title: 'Completed At',      type: 'datetime' }),
+        defineField({ name: 'duplicateCheckoutIds', title: 'Payments Made Twice (checkout IDs)', type: 'array', of: [{ type: 'string' }], readOnly: true }),
       ],
     }),
     defineField({

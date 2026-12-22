@@ -82,8 +82,9 @@ export interface BundleCertificateInput {
 }
 
 // Makes the certificate PDF and emails it. Returns true when the PDF was made.
-// Also used to send a certificate that was held for a payment plan.
-export async function emailBundleCertificate(b: BundleCertificateInput): Promise<boolean> {
+// Also used to send a certificate that was held for a payment plan, with
+// throwOnEmailError so it stays held (and is retried) if the email fails.
+export async function emailBundleCertificate(b: BundleCertificateInput, throwOnEmailError = false): Promise<boolean> {
   let pdf: Buffer | null = null
   try {
     pdf = await generateCompletionCertificate({
@@ -122,7 +123,12 @@ export async function emailBundleCertificate(b: BundleCertificateInput): Promise
         filename: `WDA-Certificate-${b.firstName}-${b.lastName}.pdf`,
         content: pdf,
       }],
-    }).catch(err => console.error('Bundle certificate email error:', err))
+    }).then(({ error }) => {
+      if (error) throw new Error(`${error.name}: ${error.message}`)
+    }).catch(err => {
+      console.error('Bundle certificate email error:', err)
+      if (throwOnEmailError) throw err
+    })
   }
 
   return pdf != null

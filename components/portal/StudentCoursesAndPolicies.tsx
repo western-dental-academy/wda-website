@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { LearnerCourse } from '@/lib/studentForms/server'
 import type { PolicyWithStatus } from '@/lib/studentForms/policies'
+import { albertaToday, fmtCents, fmtPlanDate } from '@/lib/courses/paymentPlanShared'
 import type { CourseDetails, CourseGrade } from '@/lib/moodle/progress'
 import {
   FORM_TITLES,
@@ -125,6 +126,49 @@ function GradesList({ grades, title }: { grades: CourseGrade[]; title?: string }
   )
 }
 
+// Pay in 3: what is paid, what is next, and a link to pay it
+function PaymentPlanBox({ course }: { course: LearnerCourse }) {
+  const instalments = course.paymentPlan?.instalments ?? []
+  if (!instalments.length) return null
+  const today = albertaToday()
+  const owing = instalments.filter(i => i.number > 1 && i.status !== 'paid')
+  const balance = owing.reduce((sum, i) => sum + i.amountCents, 0)
+  return (
+    <div className="mt-4 rounded-lg px-4 py-3 bg-white text-xs" style={{ border: CARD_BORDER, color: 'rgba(43,48,58,0.7)' }}>
+      <p className="font-bold text-[#1E3560] mb-1">
+        Payment plan: {owing.length ? `${fmtCents(balance)} remaining` : 'paid in full'}
+      </p>
+      <ul className="space-y-0.5">
+        {instalments.map(i => {
+          const paid = i.status === 'paid' || i.number === 1
+          const late = !paid && i.dueDate < today
+          return (
+            <li key={i._key} style={late ? { color: '#dc2626', fontWeight: 600 } : undefined}>
+              Payment {i.number} of {instalments.length}: {fmtCents(i.amountCents)} {paid ? 'paid' : `${late ? 'was due' : 'due'} ${fmtPlanDate(i.dueDate)}`}
+            </li>
+          )
+        })}
+      </ul>
+      {owing.length > 0 && (
+        <p className="mt-2">
+          {course.hasHeldCertificate
+            ? 'You have a certificate on hold until your plan is paid in full. We will email it to you then.'
+            : 'The in-person practical and your Certificate of Completion are available once all payments are made.'}
+        </p>
+      )}
+      {owing.length > 0 && course.planPayUrl && (
+        <a
+          href={course.planPayUrl}
+          className="inline-block mt-3 text-xs font-bold px-3 py-2 rounded-lg text-white"
+          style={{ backgroundColor: '#E67E22' }}
+        >
+          Pay {fmtCents(owing[0].amountCents)} now
+        </a>
+      )}
+    </div>
+  )
+}
+
 export function MyCourses({
   courses,
   forms,
@@ -211,6 +255,8 @@ export function MyCourses({
                   {gradeGroups.map((g, i) => <GradesList key={i} title={g.title} grades={g.grades} />)}
                 </details>
               )}
+
+              <PaymentPlanBox course={c} />
 
               {mine.length > 0 && (
                 <div className="mt-3 flex flex-col gap-2">

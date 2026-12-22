@@ -42,10 +42,14 @@ export async function POST(req: NextRequest) {
     moodleUserId?: number
     moodleCourseId?: number
     status: string
+    children: Array<{ _id: string; moodleUserId?: number; moodleCourseId?: number }>
   } | null>(
     `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && _id == $id][0]{
       _id, moodleUserId, status,
-      "moodleCourseId": course->moodleCourseId
+      "moodleCourseId": course->moodleCourseId,
+      "children": *[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id && status in ["active", "extended"]]{
+        _id, "moodleUserId": coalesce(moodleUserId, ^.moodleUserId), "moodleCourseId": course->moodleCourseId
+      }
     }`,
     { id: enrollmentId }
   )
@@ -57,8 +61,15 @@ export async function POST(req: NextRequest) {
     if (enrollment.moodleUserId && enrollment.moodleCourseId) {
       await suspendUserEnrollment(enrollment.moodleUserId, enrollment.moodleCourseId)
     }
+    // A certificate has no Moodle course of its own: suspend each course in it
+    for (const child of enrollment.children ?? []) {
+      if (child.moodleUserId && child.moodleCourseId) {
+        await suspendUserEnrollment(child.moodleUserId, child.moodleCourseId)
+      }
+      await client.patch(child._id).set({ status: 'suspended' }).commit()
+    }
     await client.patch(enrollment._id).set({ status: 'suspended' }).commit()
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true, childIds: (enrollment.children ?? []).map(c => c._id) })
   } catch (err) {
     console.error('Suspend error:', err)
     return NextResponse.json({ error: String(err) }, { status: 500 })

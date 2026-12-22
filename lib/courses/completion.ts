@@ -7,7 +7,8 @@ import { Resend } from 'resend'
 import { generateCompletionCertificate } from '@/lib/courses/completionCertificate'
 import { unlockCourses } from '@/lib/courses/unlock'
 import { completeBundleIfDone } from '@/lib/courses/bundleCompletion'
-import { hasBalanceOwing } from '@/lib/courses/paymentPlan'
+import { balanceOwingCents, getGoverningPlan } from '@/lib/courses/paymentPlan'
+import { sendCertificateHeldEmail } from '@/lib/courses/planEmails'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -65,12 +66,13 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
 
   // Pay in 3: while payments are still owing, the course is marked complete
   // but the certificate waits. It is emailed when the last payment is made.
-  let held = false
+  let governing: Awaited<ReturnType<typeof getGoverningPlan>> = null
   try {
-    held = await hasBalanceOwing(enrollment._id)
+    governing = await getGoverningPlan(enrollment._id)
   } catch (err) {
     console.error('Payment plan check error:', err)
   }
+  const held = !!governing && balanceOwingCents(governing.plan) > 0
 
   const certificateSent = held ? false : await emailCourseCertificate({
     courseName:         enrollment.courseName,
@@ -89,6 +91,20 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
     certificateHeld: held,
     feedbackToken,
   }).commit()
+
+  if (held && governing && enrollment.student.email) {
+    try {
+      await sendCertificateHeldEmail({
+        ownerId:    governing.ownerId,
+        plan:       governing.plan,
+        courseName: enrollment.courseName,
+        firstName:  enrollment.student.firstName,
+        email:      enrollment.student.email,
+      })
+    } catch (err) {
+      console.error('Certificate on hold email error:', err)
+    }
+  }
 
   // Last course of a certificate: mark the certificate complete and email it
   if (enrollment.parentId) {
@@ -120,8 +136,9 @@ export interface CourseCertificateInput {
 
 // Makes the Certificate of Completion PDF and emails it with the feedback
 // link. Returns true when the PDF was made (the existing certificateSent rule).
-// Also used to send a certificate that was held for a payment plan.
-export async function emailCourseCertificate(e: CourseCertificateInput): Promise<boolean> {
+// Also used to send a certificate that was held for a payment plan, with
+// throwOnEmailError so it stays held (and is retried) if the email fails.
+export async function emailCourseCertificate(e: CourseCertificateInput, throwOnEmailError = false): Promise<boolean> {
   const SITE_URL    = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://westerndentalacademy.com'
   const feedbackUrl = `${SITE_URL}/courses/feedback?token=${e.feedbackToken}`
 
@@ -141,7 +158,7 @@ export async function emailCourseCertificate(e: CourseCertificateInput): Promise
 
   if (pdfBuffer && e.student.email) {
     try {
-      await resend.emails.send({
+      const { error } = await resend.emails.send({
         from: 'Western Dental Academy <info@westerndentalacademy.com>',
         to: e.student.email,
         subject: `Certificate of Completion — ${e.courseName}`,
@@ -183,8 +200,10 @@ export async function emailCourseCertificate(e: CourseCertificateInput): Promise
           },
         ],
       })
+      if (error) throw new Error(`${error.name}: ${error.message}`)
     } catch (err) {
       console.error('Completion email error:', err)
+      if (throwOnEmailError) throw err
     }
   }
 

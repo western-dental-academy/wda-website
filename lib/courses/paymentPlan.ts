@@ -35,7 +35,8 @@ export interface PlanInstalment {
   paidAt?: string
   checkoutId?: string
   reminderSentAt?: string
-  overdueNoticeSentAt?: string
+  overdueNoticeSentAt?: string   // the most recent one
+  overdueNoticeCount?: number
 }
 
 export interface PaymentPlan {
@@ -43,6 +44,8 @@ export interface PaymentPlan {
   instalments: PlanInstalment[]
   complete?: boolean
   completedAt?: string
+  // Checkouts that paid an instalment that was already paid (staff are emailed to refund them)
+  duplicateCheckoutIds?: string[]
 }
 
 export function buildPaymentPlan(totalCents: number, start = albertaToday()): PaymentPlan {

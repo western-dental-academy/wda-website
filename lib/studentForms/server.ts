@@ -5,6 +5,7 @@
 // uploaded supporting document) is stored under a dotted id
 // ("studentForm.<uuid>", "studentFormFile.<uuid>"). Sanity never serves
 // dotted-id documents without a token, so only the server can read them.
+import { instalmentPayUrl, type PaymentPlan } from '@/lib/courses/paymentPlan'
 import { randomUUID } from 'crypto'
 import { createClient } from '@sanity/client'
 import { Resend } from 'resend'
@@ -86,6 +87,10 @@ export interface LearnerCourse {
   // A certificate (bundle of subjects) rather than a single Professional
   // Development course. The extension and withdrawal forms are PD only for now.
   isCertificate?: boolean
+  // Pay in 3
+  paymentPlan?: PaymentPlan
+  planPayUrl?: string
+  hasHeldCertificate?: boolean
   children: Array<{ _id: string; courseName: string; status: string; accessExpiresAt?: string; completedAt?: string; moodleUserId?: number; moodleCourseId?: number }>
 }
 
@@ -98,6 +103,8 @@ const COURSE_FIELDS = `
   "extensionPrice": course->extensionPrice,
   "hasInstantExtension": defined(extensionStripeSessionId),
   "isCertificate": count(coalesce(course->includedCourses, [])) > 0,
+  "paymentPlan": select(stripePaymentStatus == "paid" => paymentPlan),
+  "hasHeldCertificate": certificateHeld == true || count(*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id && certificateHeld == true]) > 0,
   "children": *[_type == "courseEnrollment" && !(_id in path("drafts.**")) && parentEnrollment._ref == ^._id] | order(courseName asc){
     _id, courseName, status, accessExpiresAt, completedAt,
     "moodleUserId": coalesce(moodleUserId, ^.moodleUserId), "moodleCourseId": course->moodleCourseId
@@ -108,11 +115,16 @@ const COURSE_FIELDS = `
 // subjects inside a bundle) for any of the learner's emails
 export async function getLearnerCourses(emails: string[]): Promise<LearnerCourse[]> {
   if (!emails.length) return []
-  return formsClient.fetch<LearnerCourse[]>(
+  const courses = await formsClient.fetch<LearnerCourse[]>(
     `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && lower(student.email) in $emails
        && !defined(parentEnrollment) && stripePaymentStatus != "unpaid"] | order(enrolledAt desc){ ${COURSE_FIELDS} }`,
     { emails },
   )
+  // Pay in 3: a link to make the next payment
+  return courses.map(c => {
+    const next = c.paymentPlan?.instalments?.find(i => i.number > 1 && i.status !== 'paid')
+    return next ? { ...c, planPayUrl: instalmentPayUrl(c._id, next.number) } : c
+  })
 }
 
 export async function getLearnerCourse(enrollmentId: string, emails: string[]): Promise<LearnerCourse | null> {

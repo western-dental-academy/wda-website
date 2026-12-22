@@ -96,15 +96,17 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
 
   if (!enrollmentId) return null
 
-  // Check if already processed (idempotent)
-  const existing = await client.fetch<{ status?: string; accessExpiresAt?: string } | null>(
-    `*[_id == $id][0]{ status, accessExpiresAt }`,
+  // Check if already processed (idempotent). Whatever the enrolment's status is
+  // now (extended, suspended, expired, completed), access is only granted once,
+  // so reopening the confirmation page can't restore or reset it.
+  const existing = await client.fetch<{ accessGrantedAt?: string; accessExpiresAt?: string } | null>(
+    `*[_id == $id][0]{ accessGrantedAt, accessExpiresAt }`,
     { id: enrollmentId }
   )
 
   let accessExpiresAt: string
 
-  if (existing?.status === 'active' && existing.accessExpiresAt) {
+  if (existing?.accessGrantedAt && existing.accessExpiresAt) {
     accessExpiresAt = existing.accessExpiresAt
   } else {
     // Grant access

@@ -46,6 +46,7 @@ export async function unlockCourses(opts: { moodleUserId?: number } = {}): Promi
   const byUser = opts.moodleUserId != null
   const locked = await client.fetch<LockedEnrollment[]>(
     `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && status == "locked"
+       && coalesce(parentEnrollment->status, "") != "suspended"
        ${byUser ? '&& moodleUserId == $uid' : ''}]{
       _id, moodleUserId, accessExpiresAt, courseName,
       "parentId": parentEnrollment._ref,

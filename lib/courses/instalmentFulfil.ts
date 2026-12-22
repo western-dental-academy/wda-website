@@ -2,15 +2,13 @@
 // held while payments were owing. Shared by /courses/instalment/success and the
 // payment webhooks. Safe to call more than once.
 import { createClient } from '@sanity/client'
-import { Resend } from 'resend'
 import type { CheckoutSession } from '@/lib/payments/checkout'
 import {
   fmtCents, markInstalmentPaid, scheduleEmailHtml, type PaymentPlan,
 } from '@/lib/courses/paymentPlan'
 import { emailCourseCertificate } from '@/lib/courses/completion'
 import { emailBundleCertificate } from '@/lib/courses/bundleCompletion'
-
-const resend = new Resend(process.env.RESEND_API_KEY)
+import { planStaffEmail, sendOrThrow } from '@/lib/courses/planEmails'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -20,15 +18,13 @@ const client = createClient({
   useCdn: false,
 })
 
-export function planStaffEmail(): string {
-  return process.env.PAYMENT_PLAN_STAFF_EMAIL?.trim() || 'info@westerndentalacademy.com'
-}
-
 export interface InstalmentResult {
   courseName: string
   number: number
   amountCents: number
   plan: PaymentPlan
+  /** This payment had already been made through another checkout */
+  duplicate?: boolean
 }
 
 export async function fulfilCourseInstalment(session: CheckoutSession): Promise<InstalmentResult | null> {
@@ -51,6 +47,26 @@ export async function fulfilCourseInstalment(session: CheckoutSession): Promise<
   if (!before || !inst) return null
   const alreadyPaid = inst.status === 'paid'
 
+  // Two checkouts were open for the same payment and both were paid. Record it
+  // and tell staff once, so the extra charge can be refunded.
+  if (alreadyPaid && inst.checkoutId !== session.id) {
+    const seen = before.paymentPlan?.duplicateCheckoutIds ?? []
+    if (!seen.includes(session.id)) {
+      const name = `${before.student?.firstName ?? ''} ${before.student?.lastName ?? ''}`.trim() || 'A learner'
+      await sendOrThrow({
+        to: planStaffEmail(),
+        subject: `Pay in 3 payment made twice: ${name}`,
+        html: `<p>${name} (${before.student?.email ?? 'no email'}) paid payment ${number} for ${before.courseName ?? 'a course'} twice. The second charge was ${fmtCents(session.amountTotalCents)}${session.paymentRef ? ` (payment id ${session.paymentRef})` : ''}.</p>`
+          + '<p>It was not counted toward their next payment. Please refund it in the payment dashboard, or contact them.</p>',
+      })
+      await client.patch(enrollmentId).set({ 'paymentPlan.duplicateCheckoutIds': [...seen, session.id] }).commit()
+    }
+    return {
+      courseName: before.courseName ?? 'your course', number, amountCents: inst.amountCents,
+      plan: before.paymentPlan!, duplicate: true,
+    }
+  }
+
   const plan = await markInstalmentPaid(enrollmentId, number, session.id)
   if (!plan) return null
   const courseName = before.courseName ?? 'your course'
@@ -71,8 +87,7 @@ export async function fulfilCourseInstalment(session: CheckoutSession): Promise<
     // Receipt to the learner
     if (before.student?.email) {
       try {
-        await resend.emails.send({
-          from: 'Western Dental Academy <info@westerndentalacademy.com>',
+        await sendOrThrow({
           to: before.student.email,
           subject: `Payment ${number} of ${total} received — ${courseName}`,
           html: `
@@ -106,14 +121,13 @@ export async function fulfilCourseInstalment(session: CheckoutSession): Promise<
 
     // Note to staff
     try {
-      await resend.emails.send({
-        from: 'Western Dental Academy <info@westerndentalacademy.com>',
+      await sendOrThrow({
         to: planStaffEmail(),
         subject: plan.complete
           ? `Pay in 3 paid in full: ${studentName} (${courseName})`
           : `Pay in 3 payment ${number} of ${total} received: ${studentName}`,
         html: `<p>${studentName || 'A learner'} (${before.student?.email ?? 'no email'}) paid payment ${number} of ${total} (${fmtCents(inst.amountCents)}) for ${courseName}.</p>`
-          + (plan.complete ? '<p>All payments are made. Their in-person practical can be booked now, and any held certificate has been emailed.</p>' : '')
+          + (plan.complete ? '<p>All payments are made. Their in-person practical can be booked now, and any held certificate is emailed automatically.</p>' : '')
           + (before.status === 'suspended' ? '<p>Their course access is suspended. Reactivate it in the WDA Hub (Courses tab) if it was suspended for a missed payment.</p>' : ''),
       })
     } catch (err) {
@@ -153,37 +167,42 @@ export async function releaseHeldCertificates(ownerId: string): Promise<number> 
   const ordered = [...held].sort((a, b) => Number(a.isBundle) - Number(b.isBundle))
   let released = 0
   for (const e of ordered) {
-    const completedAt = e.completedAt ?? new Date().toISOString()
-    const student = {
-      firstName: e.student?.firstName ?? '',
-      lastName:  e.student?.lastName ?? '',
-      email:     e.student?.email ?? '',
+    try {
+      const completedAt = e.completedAt ?? new Date().toISOString()
+      const student = {
+        firstName: e.student?.firstName ?? '',
+        lastName:  e.student?.lastName ?? '',
+        email:     e.student?.email ?? '',
+      }
+      let sent = false
+      if (e.isBundle) {
+        sent = await emailBundleCertificate({
+          firstName: student.firstName,
+          lastName:  student.lastName,
+          email:     student.email,
+          name:      e.courseName ?? 'Certificate',
+          completedAt,
+          hours:     e.courseHours ?? e.childHours ?? 0,
+          summary:   e.certificateSummary,
+        }, true)
+      } else {
+        const feedbackToken = e.feedbackToken ?? crypto.randomUUID()
+        sent = await emailCourseCertificate({
+          courseName: e.courseName ?? 'your course',
+          student,
+          courseHours: e.courseHours,
+          certificateSummary: e.certificateSummary,
+          completedAt,
+          feedbackToken,
+        }, true)
+        if (!e.feedbackToken) await client.patch(e._id).set({ feedbackToken }).commit()
+      }
+      if (!sent) continue // still held; the daily cron tries again
+      await client.patch(e._id).set({ certificateHeld: false, certificateSent: true }).commit()
+      released++
+    } catch (err) {
+      console.error('Held certificate not sent, will retry:', e._id, err)
     }
-    let sent = false
-    if (e.isBundle) {
-      sent = await emailBundleCertificate({
-        firstName: student.firstName,
-        lastName:  student.lastName,
-        email:     student.email,
-        name:      e.courseName ?? 'Certificate',
-        completedAt,
-        hours:     e.courseHours ?? e.childHours ?? 0,
-        summary:   e.certificateSummary,
-      })
-    } else {
-      const feedbackToken = e.feedbackToken ?? crypto.randomUUID()
-      sent = await emailCourseCertificate({
-        courseName: e.courseName ?? 'your course',
-        student,
-        courseHours: e.courseHours,
-        certificateSummary: e.certificateSummary,
-        completedAt,
-        feedbackToken,
-      })
-      if (!e.feedbackToken) await client.patch(e._id).set({ feedbackToken }).commit()
-    }
-    await client.patch(e._id).set({ certificateHeld: false, certificateSent: sent }).commit()
-    if (sent) released++
   }
   return released
 }

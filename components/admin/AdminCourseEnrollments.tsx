@@ -217,8 +217,10 @@ function EnrollmentActionButton({
         body: JSON.stringify({ enrollmentId }),
       })
       if (!res.ok) throw new Error(await res.text())
-      setState('done')
-      onDone(enrollmentId, isSuspendable ? 'suspended' : 'active')
+      const { childIds = [] } = await res.json() as { childIds?: string[] }
+      // A certificate takes its courses with it
+      for (const id of [enrollmentId, ...childIds]) onDone(id, isSuspendable ? 'suspended' : 'active')
+      setState('idle')
     } catch {
       setState('error')
       setTimeout(() => setState('idle'), 3000)

@@ -8,6 +8,7 @@ import { rewardReferrer } from '@/lib/referrals'
 import { redeemGroupCode } from '@/lib/groupCodes'
 import type { CheckoutSession } from '@/lib/payments/checkout'
 import { pdRefundPolicyEmailHtml } from '@/lib/courses/refundPolicy'
+import { markInstalmentPaid, scheduleEmailHtml, type PaymentPlan } from '@/lib/courses/paymentPlan'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
@@ -151,6 +152,16 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
       ...(moodleUserId != null ? { moodleUserId } : {}),
     }).commit()
 
+    // Pay in 3: this checkout was the first payment
+    let plan: PaymentPlan | null = null
+    if (m.paymentPlan === '1') {
+      try {
+        plan = await markInstalmentPaid(enrollmentId, 1, session.id)
+      } catch (err) {
+        console.error('Payment plan update error:', err)
+      }
+    }
+
     await rewardReferrer(enrollmentId)
 
     // Mark a referral code used at checkout as redeemed
@@ -264,7 +275,7 @@ export async function fulfilCourseCheckout(session: CheckoutSession): Promise<Co
         <li>Enter the verification code we email you, then go to <a href="https://westerndentalacademy.com/portal" style="color:#378ADD;">westerndentalacademy.com/portal</a>. Your course is listed there.</li>
         <li>Next time, just sign in at the same address.</li>
       </ol>
-    </div>${bundleHtml}${pdRefundPolicyEmailHtml()}
+    </div>${bundleHtml}${plan ? scheduleEmailHtml(plan) : ''}${pdRefundPolicyEmailHtml()}
     <p style="color:#374151;font-size:13px;line-height:1.6;margin:0;">
       Questions? <a href="mailto:info@westerndentalacademy.com" style="color:#378ADD;">info@westerndentalacademy.com</a>
     </p>

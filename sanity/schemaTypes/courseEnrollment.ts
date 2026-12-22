@@ -106,6 +106,55 @@ export default defineType({
       initialValue: false,
     }),
     defineField({
+      name: 'certificateHeld',
+      title: 'Certificate Held (payment plan balance owing)',
+      type: 'boolean',
+      initialValue: false,
+      description: 'Set when the course was completed while payments were still owing. The certificate is emailed automatically once the last payment is made.',
+    }),
+    defineField({
+      name: 'paymentPlan',
+      title: 'Payment Plan (Pay in 3)',
+      type: 'object',
+      description: 'Set when the learner chose Pay in 3 at registration. Payments 2 and 3 are paid through emailed links.',
+      fields: [
+        defineField({ name: 'totalCents', title: 'Total (cents)', type: 'number', readOnly: true }),
+        defineField({
+          name: 'instalments',
+          title: 'Payments',
+          type: 'array',
+          of: [{
+            type: 'object',
+            name: 'planInstalment',
+            fields: [
+              defineField({ name: 'number',              title: 'Payment #',                type: 'number' }),
+              defineField({ name: 'amountCents',         title: 'Amount (cents)',           type: 'number' }),
+              defineField({ name: 'dueDate',             title: 'Due Date',                 type: 'date' }),
+              defineField({
+                name: 'status', title: 'Status', type: 'string',
+                options: { list: [{ title: 'Due', value: 'due' }, { title: 'Paid', value: 'paid' }], layout: 'radio' },
+              }),
+              defineField({ name: 'paidAt',              title: 'Paid At',                  type: 'datetime' }),
+              defineField({ name: 'checkoutId',          title: 'Checkout / Session ID',    type: 'string' }),
+              defineField({ name: 'reminderSentAt',      title: 'Reminder Sent At',         type: 'datetime' }),
+              defineField({ name: 'overdueNoticeSentAt', title: 'Overdue Notice Sent At',   type: 'datetime' }),
+            ],
+            preview: {
+              select: { number: 'number', amountCents: 'amountCents', dueDate: 'dueDate', status: 'status' },
+              prepare({ number, amountCents, dueDate, status }) {
+                return {
+                  title: `Payment ${number ?? '?'}: $${((amountCents ?? 0) / 100).toFixed(2)}`,
+                  subtitle: `${status === 'paid' ? 'Paid' : 'Due'} · ${dueDate ?? ''}`,
+                }
+              },
+            },
+          }],
+        }),
+        defineField({ name: 'complete',    title: 'All Payments Made', type: 'boolean' }),
+        defineField({ name: 'completedAt', title: 'Completed At',      type: 'datetime' }),
+      ],
+    }),
+    defineField({
       name: 'lastReminderSentAt',
       title: 'Last Expiry Reminder Sent At',
       type: 'datetime',

@@ -71,6 +71,13 @@ export default defineType({
       description: 'When on, the Courses tab shows "Online Theory · Hands-on Practical" under the price instead of hours and access days',
     }),
     defineField({
+      name: 'paymentPlanAvailable',
+      title: 'Offer Pay in 3',
+      type: 'boolean',
+      initialValue: false,
+      description: 'When on, learners can choose three monthly payments at registration (first payment now, then 30 and 60 days later). Online access opens with the first payment; the practical and Certificate of Completion wait until the last.',
+    }),
+    defineField({
       name: 'priceNote',
       title: 'Price Note',
       type: 'string',

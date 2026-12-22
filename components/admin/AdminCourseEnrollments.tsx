@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import ShowPastToggle from './ShowPastToggle'
 import { isPastDay } from '@/lib/admin/pastDates'
+import { albertaToday, fmtCents, fmtPlanDate } from '@/lib/courses/paymentPlanShared'
 
 export interface CourseOfferingEntry {
   _id: string
@@ -41,6 +42,13 @@ export interface CourseEnrollmentEntry {
   groupCodeText?: string
   groupCodePercent?: number
   discountDollars?: number
+  paymentPlan?: {
+    totalCents?: number
+    complete?: boolean
+    instalments?: Array<{ _key: string; number: number; amountCents: number; dueDate: string; status: 'due' | 'paid'; paidAt?: string }>
+  }
+  certificateHeld?: boolean
+  planPayUrl?: string
   feedbackRating?: number
   feedbackEnjoyedMost?: string
   feedbackImprovement?: string
@@ -482,6 +490,32 @@ export default function AdminCourseEnrollments({
                             Group code {e.groupCodeText}: {e.groupCodePercent}% off{e.discountDollars ? ` (−$${e.discountDollars.toFixed(2)})` : ''}
                           </span>
                         )}
+                        {e.paymentPlan?.instalments?.length ? (() => {
+                          const insts = e.paymentPlan!.instalments!
+                          const paid = insts.filter(p => p.status === 'paid').length
+                          const next = insts.find(p => p.status !== 'paid')
+                          const late = !!next && next.dueDate < albertaToday()
+                          return (
+                            <span className="block text-[11px] font-semibold mt-0.5" style={{ color: next ? (late ? '#dc2626' : '#b45309') : '#16a34a' }}>
+                              Pay in {insts.length}: {paid} of {insts.length} paid
+                              {next
+                                ? ` · next ${fmtCents(next.amountCents)} ${late ? 'was due' : 'due'} ${fmtPlanDate(next.dueDate)} · practical and certificate on hold`
+                                : ' · paid in full'}
+                              {e.certificateHeld ? ' · certificate held' : ''}
+                              {e.planPayUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => { void navigator.clipboard?.writeText(e.planPayUrl!) }}
+                                  className="ml-1 underline font-normal"
+                                  style={{ color: '#378ADD' }}
+                                  title="Copies the link for their next payment, to send by email"
+                                >
+                                  Copy payment link
+                                </button>
+                              )}
+                            </span>
+                          )
+                        })() : null}
                       </td>
                       <td className="px-4 py-3" style={{ color: 'rgba(43,48,58,0.7)' }}>
                         <a href={`mailto:${e.student.email}`} style={{ color: '#378ADD' }}>

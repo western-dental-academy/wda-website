@@ -4,6 +4,7 @@ import { paymentsClient, runFulfilmentOnce, type CheckoutSession } from './check
 import { fulfilWorkshopCheckoutFromSession } from '@/lib/workshops/fulfil'
 import { fulfilCourseCheckout } from '@/lib/courses/fulfil'
 import { fulfilCourseExtension } from '@/lib/courses/extendFulfil'
+import { fulfilCourseInstalment } from '@/lib/courses/instalmentFulfil'
 import { fulfilGiftCertificate } from '@/lib/giftCertificateFulfil'
 import { confirmInvigilationBooking } from '@/lib/invigilation/confirm'
 import { confirmTutoringPayment } from '@/lib/tutoring/server'
@@ -32,6 +33,9 @@ export async function fulfilCheckout(session: CheckoutSession): Promise<void> {
         break
       case 'course-extension':
         await fulfilCourseExtension(session)
+        break
+      case 'course-instalment':
+        await fulfilCourseInstalment(session)
         break
       case 'gift-certificate':
         await fulfilGiftCertificate(session)

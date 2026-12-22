@@ -5,6 +5,7 @@ import { cleanReferrerEmail } from '@/lib/referrals'
 import { referralDiscountCents } from '@/lib/giftCertificates'
 import { fulfilCourseCheckout } from '@/lib/courses/fulfil'
 import { findGroupCode, groupCodeProblem, groupDiscountCents } from '@/lib/groupCodes'
+import { buildPaymentPlan, PLAN_INSTALMENTS } from '@/lib/courses/paymentPlan'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  const { courseId, firstName, lastName, email, phone, officeId, officeOther, referredByFirstName, referredByLastName, referredByEmail, giftCode } = body as {
+  const { courseId, firstName, lastName, email, phone, officeId, officeOther, referredByFirstName, referredByLastName, referredByEmail, giftCode, paymentPlan } = body as {
     courseId?: string
     firstName?: string
     lastName?: string
@@ -32,6 +33,7 @@ export async function POST(req: NextRequest) {
     referredByLastName?: string
     referredByEmail?: string
     giftCode?: string
+    paymentPlan?: boolean
   }
 
   if (!courseId || !firstName?.trim() || !lastName?.trim() || !email?.trim()) {
@@ -47,10 +49,12 @@ export async function POST(req: NextRequest) {
     accessDurationDays: number
     hours: number
     isBundle: boolean
+    paymentPlanAvailable?: boolean
   } | null>(
     `*[_type == "onlineCourse" && !(_id in path("drafts.**")) && _id == $id && active == true][0]{
       _id, title, price, moodleCourseId, accessDurationDays, hours,
-      "isBundle": count(includedCourses) > 0
+      "isBundle": count(includedCourses) > 0,
+      paymentPlanAvailable
     }`,
     { id: courseId }
   )
@@ -100,6 +104,14 @@ export async function POST(req: NextRequest) {
     ? referralDiscountCents(priceCents, referral.percentOff)
     : gift ? Math.min(gift.balanceCents, priceCents) : 0
 
+  // Pay in 3: split what is left after any code into three payments
+  const chargeCents = priceCents - discountCents
+  const wantsPlan = paymentPlan === true && chargeCents > 0
+  if (wantsPlan && !course.paymentPlanAvailable) {
+    return Response.json({ error: 'Pay in 3 is not available for this course.' }, { status: 400 })
+  }
+  const plan = wantsPlan ? buildPaymentPlan(chargeCents) : null
+
   // Only keep an office id that exists (picked from the outreach office list)
   const validOfficeId = officeId
     ? await client.fetch<string | null>(
@@ -135,6 +147,7 @@ export async function POST(req: NextRequest) {
       groupCodePercent: group.percentOff,
     } : {}),
     ...(discountCents > 0 ? { discountDollars: discountCents / 100 } : {}),
+    ...(plan ? { paymentPlan: plan } : {}),
     stripePaymentStatus: 'pending',
     enrolledAt: new Date().toISOString(),
   })
@@ -164,6 +177,7 @@ export async function POST(req: NextRequest) {
       giftDiscountDollars: String(discountCents / 100),
       giftNewRemainingBalance: String(Math.max(0, gift.balanceCents - discountCents) / 100),
     } : {}),
+    ...(plan ? { paymentPlan: '1', instalment: '1' } : {}),
   }
 
   // Gift certificate covers the whole price: enrol now, no card payment
@@ -188,8 +202,9 @@ export async function POST(req: NextRequest) {
         description: `${course.isBundle ? 'Online certificate' : 'Online refresher course'} — ${course.accessDurationDays ?? 365} days access`
           + (group ? ` (group code ${group.code}: ${group.percentOff}% off, -$${(discountCents / 100).toFixed(2)} CAD)` : '')
           + (referral ? ` (referral code ${referral.code}: ${referral.percentOff}% off)` : '')
-          + (gift ? ` (gift certificate ${gift.code}: -$${discountCents / 100} CAD)` : ''),
-        amountCents: priceCents - discountCents,
+          + (gift ? ` (gift certificate ${gift.code}: -$${discountCents / 100} CAD)` : '')
+          + (plan ? ` · Pay in 3: payment 1 of ${PLAN_INSTALMENTS}` : ''),
+        amountCents: plan ? plan.instalments[0].amountCents : chargeCents,
       },
     ],
     customer: { firstName: firstName.trim(), lastName: lastName.trim(), phone: phone?.trim() },

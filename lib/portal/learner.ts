@@ -70,7 +70,7 @@ export async function getMyCertificates(emails: string[], events: MyEvent[]): Pr
   if (!emails.length) return []
   const courses = await client.fetch<Array<{ _id: string; courseName: string; completedAt?: string }>>(
     `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && lower(student.email) in $emails
-       && status == "completed" && defined(completedAt)] | order(completedAt desc){ _id, courseName, completedAt }`,
+       && status == "completed" && defined(completedAt) && certificateHeld != true] | order(completedAt desc){ _id, courseName, completedAt }`,
     { emails },
   )
   return [

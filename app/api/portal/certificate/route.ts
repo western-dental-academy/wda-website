@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
         summary?: string
       } | null>(
         `*[_type == "courseEnrollment" && !(_id in path("drafts.**")) && _id == $id && lower(student.email) in $emails
-           && status == "completed" && defined(completedAt)][0]{
+           && status == "completed" && defined(completedAt) && certificateHeld != true][0]{
           courseName, completedAt, "firstName": student.firstName, "lastName": student.lastName,
           "hours": course->hours,
           "summary": course->certificateSummary,

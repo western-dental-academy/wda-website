@@ -20,6 +20,7 @@ export default defineType({
           { title: 'Workshop registration (portal)', value: 'workshop-legacy' },
           { title: 'Online course', value: 'course' },
           { title: 'Course access extension', value: 'course-extension' },
+          { title: 'Online course (Pay in 3 payment)', value: 'course-instalment' },
           { title: 'Gift certificate', value: 'gift-certificate' },
           { title: 'Exam invigilation', value: 'invigilation' },
           { title: 'Tuition', value: 'tuition' },

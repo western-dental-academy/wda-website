@@ -12,6 +12,7 @@ const FLOW_LABELS: Record<string, string> = {
   'workshop-legacy': 'Workshop or event registration',
   course: 'Online course',
   'course-extension': 'Course access extension',
+  'course-instalment': 'Online course (Pay in 3 payment)',
   'gift-certificate': 'Gift certificate',
   invigilation: 'Exam invigilation',
   tuition: 'Tuition',
@@ -79,7 +80,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
             <span className="text-xl font-bold text-[#1E3560]">{fmtMoney((r.amountTotalCents ?? 0) / 100)}</span>
           </div>
 
-          {(r.flow === 'course' || r.flow === 'course-extension') && (
+          {(r.flow === 'course' || r.flow === 'course-extension' || r.flow === 'course-instalment') && (
             <div className="mt-6 text-xs" style={{ color: 'rgba(43,48,58,0.65)' }}>
               <p className="font-bold uppercase tracking-widest mb-1">{PD_REFUND_POLICY_TITLE}</p>
               {PD_REFUND_POLICY_PARAGRAPHS.map((p, i) => <p key={i} className="mb-1">{p}</p>)}

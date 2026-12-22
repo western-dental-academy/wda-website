@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import AnimateIn from "@/components/AnimateIn";
 import InlineNewsletterForm from "@/components/InlineNewsletterForm";
 import { SHOW_NDAEB_CONTENT } from "@/lib/featureFlags";
+import { PLAN_INSTALMENTS, fmtCents, splitInstalments } from "@/lib/courses/paymentPlanShared";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -38,6 +39,7 @@ interface OnlineCourse {
   priceNote?: string;
   details?: string[];
   hasPractical?: boolean;
+  paymentPlanAvailable?: boolean;
   accessDurationDays?: number;
   hours?: number;
   imageUrl?: string;
@@ -890,6 +892,12 @@ function OnlineCourseCard({ course, index }: { course: OnlineCourse; index: numb
               </>
             )}
           </div>
+
+          {course.paymentPlanAvailable && course.price > 0 && (
+            <p className="text-xs font-semibold -mt-2 mb-4" style={{ color: "#1E3560" }}>
+              Or pay in {PLAN_INSTALMENTS}: {PLAN_INSTALMENTS} monthly payments of about {fmtCents(splitInstalments(Math.round(course.price * 100))[0])}
+            </p>
+          )}
 
           {course.description && (
             <p className="text-sm leading-relaxed mb-4 flex-1" style={{ color: "#2B303A" }}>

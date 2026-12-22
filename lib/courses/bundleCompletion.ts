@@ -4,6 +4,7 @@
 import { createClient } from '@sanity/client'
 import { Resend } from 'resend'
 import { generateCompletionCertificate } from '@/lib/courses/completionCertificate'
+import { hasBalanceOwing } from '@/lib/courses/paymentPlan'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -48,24 +49,55 @@ export async function completeBundleIfDone(parentId: string): Promise<boolean> {
   const lastName  = parent.student?.lastName ?? ''
   const name = parent.courseName ?? 'Certificate'
 
-  let pdf: Buffer | null = null
+  // Pay in 3: the certificate waits until the last payment is made
+  let held = false
   try {
-    pdf = await generateCompletionCertificate({ firstName, lastName, courseName: name, completedAt, hours, summary: parent.summary })
+    held = await hasBalanceOwing(parent._id)
   } catch (err) {
-    console.error('Bundle certificate generation error:', err)
+    console.error('Payment plan check error:', err)
   }
+
+  const sent = held ? false : await emailBundleCertificate({
+    firstName, lastName, email: parent.student?.email, name, completedAt, hours, summary: parent.summary,
+  })
 
   await client.patch(parent._id).set({
     status: 'completed',
     completedAt,
-    certificateSent: pdf != null,
+    certificateSent: sent,
+    certificateHeld: held,
   }).commit()
 
-  if (pdf && parent.student?.email) {
+  return true
+}
+
+export interface BundleCertificateInput {
+  firstName: string
+  lastName: string
+  email?: string
+  name: string
+  completedAt: string
+  hours: number
+  summary?: string
+}
+
+// Makes the certificate PDF and emails it. Returns true when the PDF was made.
+// Also used to send a certificate that was held for a payment plan.
+export async function emailBundleCertificate(b: BundleCertificateInput): Promise<boolean> {
+  let pdf: Buffer | null = null
+  try {
+    pdf = await generateCompletionCertificate({
+      firstName: b.firstName, lastName: b.lastName, courseName: b.name, completedAt: b.completedAt, hours: b.hours, summary: b.summary,
+    })
+  } catch (err) {
+    console.error('Bundle certificate generation error:', err)
+  }
+
+  if (pdf && b.email) {
     await resend.emails.send({
       from: 'Western Dental Academy <info@westerndentalacademy.com>',
-      to: parent.student.email,
-      subject: `Congratulations! You've completed ${name}`,
+      to: b.email,
+      subject: `Congratulations! You've completed ${b.name}`,
       html: `
 <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;">
   <div style="background-color:#0D3B6E;padding:28px 32px;">
@@ -73,9 +105,9 @@ export async function completeBundleIfDone(parentId: string): Promise<boolean> {
     <p style="color:rgba(255,255,255,0.5);margin:8px 0 0;font-size:13px;">Western Dental Academy</p>
   </div>
   <div style="padding:32px;background:#ffffff;border:1px solid #e5e7eb;">
-    <p style="color:#0D3B6E;font-size:15px;margin:0 0 16px;">Hi ${firstName || 'there'},</p>
+    <p style="color:#0D3B6E;font-size:15px;margin:0 0 16px;">Hi ${b.firstName || 'there'},</p>
     <p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">
-      Congratulations! You have completed every course in <strong>${name}</strong>.
+      Congratulations! You have completed every course in <strong>${b.name}</strong>.
       Your certificate is attached to this email.
     </p>
     <p style="color:#374151;font-size:13px;line-height:1.6;margin:0;">
@@ -87,11 +119,11 @@ export async function completeBundleIfDone(parentId: string): Promise<boolean> {
   </div>
 </div>`,
       attachments: [{
-        filename: `WDA-Certificate-${firstName}-${lastName}.pdf`,
+        filename: `WDA-Certificate-${b.firstName}-${b.lastName}.pdf`,
         content: pdf,
       }],
     }).catch(err => console.error('Bundle certificate email error:', err))
   }
 
-  return true
+  return pdf != null
 }

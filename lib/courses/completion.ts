@@ -7,6 +7,7 @@ import { Resend } from 'resend'
 import { generateCompletionCertificate } from '@/lib/courses/completionCertificate'
 import { unlockCourses } from '@/lib/courses/unlock'
 import { completeBundleIfDone } from '@/lib/courses/bundleCompletion'
+import { hasBalanceOwing } from '@/lib/courses/paymentPlan'
 
 const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -30,6 +31,7 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
     status: string
     completedAt?: string
     certificateSent: boolean
+    certificateHeld?: boolean
     courseName: string
     student: { firstName: string; lastName: string; email: string }
     courseHours?: number
@@ -40,7 +42,7 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
        && moodleUserId == $uid
        && course->moodleCourseId == $cid
        && status in ["active", "extended"]][0]{
-      _id, status, completedAt, certificateSent, courseName,
+      _id, status, completedAt, certificateSent, certificateHeld, courseName,
       student{ firstName, lastName, email },
       "courseHours": course->hours,
       "certificateSummary": course->certificateSummary,
@@ -54,46 +56,95 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
   }
 
   // Idempotent
-  if (enrollment.completedAt && enrollment.certificateSent) {
+  if (enrollment.completedAt && (enrollment.certificateSent || enrollment.certificateHeld)) {
     return { outcome: 'alreadyProcessed', enrollmentId: enrollment._id }
   }
 
   const completedAt    = new Date().toISOString()
-  const hours          = enrollment.courseHours ?? 0
   const feedbackToken  = crypto.randomUUID()
-  const SITE_URL       = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://westerndentalacademy.com'
-  const feedbackUrl    = `${SITE_URL}/courses/feedback?token=${feedbackToken}`
 
-  // Generate certificate PDF
-  let pdfBuffer: Buffer | null = null
+  // Pay in 3: while payments are still owing, the course is marked complete
+  // but the certificate waits. It is emailed when the last payment is made.
+  let held = false
   try {
-    pdfBuffer = await generateCompletionCertificate({
-      firstName:   enrollment.student.firstName,
-      lastName:    enrollment.student.lastName,
-      courseName:  enrollment.courseName,
-      completedAt,
-      hours,
-      summary:     enrollment.certificateSummary,
-    })
+    held = await hasBalanceOwing(enrollment._id)
   } catch (err) {
-    console.error('Completion certificate generation error:', err)
+    console.error('Payment plan check error:', err)
   }
+
+  const certificateSent = held ? false : await emailCourseCertificate({
+    courseName:         enrollment.courseName,
+    student:            enrollment.student,
+    courseHours:        enrollment.courseHours,
+    certificateSummary: enrollment.certificateSummary,
+    completedAt,
+    feedbackToken,
+  })
 
   // Update enrollment
   await client.patch(enrollment._id).set({
     status:          'completed',
     completedAt,
-    certificateSent: pdfBuffer != null,
+    certificateSent,
+    certificateHeld: held,
     feedbackToken,
   }).commit()
 
-  // Email certificate
-  if (pdfBuffer && enrollment.student.email) {
+  // Last course of a certificate: mark the certificate complete and email it
+  if (enrollment.parentId) {
+    try {
+      await completeBundleIfDone(enrollment.parentId)
+    } catch (err) {
+      console.error('Bundle completion error:', err)
+    }
+  }
+
+  // Staged certificates: open the next course if this one was its prerequisite
+  try {
+    await unlockCourses({ moodleUserId })
+  } catch (err) {
+    console.error('Course unlock after completion error:', err)
+  }
+
+  return { outcome: 'completed', enrollmentId: enrollment._id }
+}
+
+export interface CourseCertificateInput {
+  courseName: string
+  student: { firstName: string; lastName: string; email: string }
+  courseHours?: number
+  certificateSummary?: string
+  completedAt: string
+  feedbackToken: string
+}
+
+// Makes the Certificate of Completion PDF and emails it with the feedback
+// link. Returns true when the PDF was made (the existing certificateSent rule).
+// Also used to send a certificate that was held for a payment plan.
+export async function emailCourseCertificate(e: CourseCertificateInput): Promise<boolean> {
+  const SITE_URL    = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://westerndentalacademy.com'
+  const feedbackUrl = `${SITE_URL}/courses/feedback?token=${e.feedbackToken}`
+
+  let pdfBuffer: Buffer | null = null
+  try {
+    pdfBuffer = await generateCompletionCertificate({
+      firstName:   e.student.firstName,
+      lastName:    e.student.lastName,
+      courseName:  e.courseName,
+      completedAt: e.completedAt,
+      hours:       e.courseHours ?? 0,
+      summary:     e.certificateSummary,
+    })
+  } catch (err) {
+    console.error('Completion certificate generation error:', err)
+  }
+
+  if (pdfBuffer && e.student.email) {
     try {
       await resend.emails.send({
         from: 'Western Dental Academy <info@westerndentalacademy.com>',
-        to: enrollment.student.email,
-        subject: `Certificate of Completion — ${enrollment.courseName}`,
+        to: e.student.email,
+        subject: `Certificate of Completion — ${e.courseName}`,
         html: `
 <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;">
   <div style="background-color:#0D3B6E;padding:28px 32px;">
@@ -101,9 +152,9 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
     <p style="color:rgba(255,255,255,0.5);margin:8px 0 0;font-size:13px;">Western Dental Academy</p>
   </div>
   <div style="padding:32px;background:#ffffff;border:1px solid #e5e7eb;">
-    <p style="color:#0D3B6E;font-size:15px;margin:0 0 16px;">Hi ${enrollment.student.firstName},</p>
+    <p style="color:#0D3B6E;font-size:15px;margin:0 0 16px;">Hi ${e.student.firstName},</p>
     <p style="color:#374151;font-size:14px;line-height:1.6;margin:0 0 16px;">
-      Congratulations on completing <strong>${enrollment.courseName}</strong>!
+      Congratulations on completing <strong>${e.courseName}</strong>!
       Your Certificate of Completion is attached to this email.
       It shows the course hours, so please keep it for your continuing education records.
     </p>
@@ -127,7 +178,7 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
 </div>`,
         attachments: [
           {
-            filename: `WDA-Certificate-${enrollment.student.firstName}-${enrollment.student.lastName}.pdf`,
+            filename: `WDA-Certificate-${e.student.firstName}-${e.student.lastName}.pdf`,
             content: pdfBuffer,
           },
         ],
@@ -137,21 +188,5 @@ export async function processCourseCompletion(moodleUserId: number, moodleCourse
     }
   }
 
-  // Last course of a certificate: mark the certificate complete and email it
-  if (enrollment.parentId) {
-    try {
-      await completeBundleIfDone(enrollment.parentId)
-    } catch (err) {
-      console.error('Bundle completion error:', err)
-    }
-  }
-
-  // Staged certificates: open the next course if this one was its prerequisite
-  try {
-    await unlockCourses({ moodleUserId })
-  } catch (err) {
-    console.error('Course unlock after completion error:', err)
-  }
-
-  return { outcome: 'completed', enrollmentId: enrollment._id }
+  return pdfBuffer != null
 }

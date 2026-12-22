@@ -19,6 +19,7 @@ export type CheckoutFlow =
   | 'workshop-legacy'
   | 'course'
   | 'course-extension'
+  | 'course-instalment'
   | 'gift-certificate'
   | 'invigilation'
   | 'tuition'

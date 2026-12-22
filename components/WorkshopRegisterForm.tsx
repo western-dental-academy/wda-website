@@ -6,6 +6,7 @@ import OfficePicker, { type OfficeValue } from "@/components/OfficePicker";
 import { REFERRAL_MAX_DISCOUNT } from "@/lib/giftCertificates";
 import { SHOW_NDAEB_CONTENT, NDAEB_WORKSHOP_NAME } from "@/lib/featureFlags";
 import { ALL_SESSIONS_VALUE, BEYOND_THE_CLINIC, WORKSHOP_SERIES } from "@/lib/workshops/series";
+import { PLAN_INSTALMENTS, PLAN_INTERVAL_DAYS, fmtCents, splitInstalments } from "@/lib/courses/paymentPlanShared";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -183,7 +184,8 @@ function WorkshopRegisterFormInner() {
   const [deliveryMethod, setDeliveryMethod] = useState<'in-person' | 'virtual'>('in-person');
   const [office, setOffice] = useState<OfficeValue>({ officeId: "", officeOther: "" });
   const [referrer, setReferrer] = useState({ firstName: "", lastName: "", email: "" });
-  const [onlineCourses, setOnlineCourses] = useState<Array<{ _id: string; title: string; price: number; moodleCourseId: number; accessDurationDays: number; hours: number }>>([]);
+  const [onlineCourses, setOnlineCourses] = useState<Array<{ _id: string; title: string; price: number; moodleCourseId: number; accessDurationDays: number; hours: number; paymentPlanAvailable?: boolean }>>([]);
+  const [payInThree, setPayInThree] = useState(false);
 
   // Offerings with a price in WORKSHOP_PRICES, plus any online-only event
   // (Teams webinar) with an upcoming date, priced from its Sanity virtualPrice.
@@ -408,6 +410,12 @@ function WorkshopRegisterFormInner() {
         ? Math.min(Math.round(currentPrice * giftCertInfo.percentOff) / 100, REFERRAL_MAX_DISCOUNT)
         : Math.min(giftCertInfo.remainingBalance, currentPrice);
   const showWaitlist = waitlistMode && !waitlistSuccess && deliveryMethod !== "virtual";
+  // Pay in 3 (online courses that offer it): three payments of what is left after any code
+  const planAvailable = isOnlineCourse && !!selectedCourseObj?.paymentPlanAvailable;
+  const planChargeCents = Math.round(Math.max(0, currentPrice - codeDiscount) * 100);
+  const usePlan = planAvailable && payInThree && planChargeCents > 0;
+  const planAmounts = splitInstalments(planChargeCents);
+  const planSummary = `Pay in ${PLAN_INSTALMENTS}: ${fmtCents(planAmounts[0])} today, then ${fmtCents(planAmounts[1])} in ${PLAN_INTERVAL_DAYS} days and ${fmtCents(planAmounts[2])} in ${PLAN_INTERVAL_DAYS * 2} days`;
 
   // ── Register ────────────────────────────────────────────────────────────────
 
@@ -436,6 +444,7 @@ function WorkshopRegisterFormInner() {
             referredByLastName:  referrer.lastName.trim() || undefined,
             referredByEmail:     referrer.email.trim() || undefined,
             giftCode: giftCode.trim().toUpperCase() || undefined,
+            paymentPlan: usePlan || undefined,
           }),
         });
         const result = await res.json();
@@ -1059,6 +1068,7 @@ function WorkshopRegisterFormInner() {
                       codeDiscount > 0
                         ? `$${currentPrice} CAD − $${codeDiscount.toFixed(2)} (${giftCertInfo?.groupPercentOff ? `group code ${giftCode.trim().toUpperCase()}, ${giftCertInfo.groupPercentOff}% off` : giftCertInfo?.percentOff ? `referral code, ${giftCertInfo.percentOff}% off` : "gift certificate"}) = $${Math.max(0, currentPrice - codeDiscount).toFixed(2)} CAD`
                         : isFreeEvent ? "Free" : `$${currentPrice} CAD`,
+                      usePlan ? planSummary : "",
                     ],
                   },
                   {
@@ -1164,6 +1174,35 @@ function WorkshopRegisterFormInner() {
                   <span style={{ color: "rgba(43,48,58,0.45)" }}>(Optional)</span>
                 </span>
               </label>
+
+              {/* Pay in 3: only for online courses that offer it */}
+              {planAvailable && planChargeCents > 0 && (
+                <fieldset className="mt-6 pt-5 border-t" style={{ borderColor: "rgba(30,53,96,0.08)" }}>
+                  <legend className="block text-xs font-semibold mb-2" style={{ color: "#1E3560" }}>Payment</legend>
+                  {[
+                    { value: false, title: `Pay in full today: ${fmtCents(planChargeCents)} CAD`, note: "" },
+                    { value: true, title: `Pay in ${PLAN_INSTALMENTS}: ${fmtCents(planAmounts[0])} today`, note: `Then ${fmtCents(planAmounts[1])} in ${PLAN_INTERVAL_DAYS} days and ${fmtCents(planAmounts[2])} in ${PLAN_INTERVAL_DAYS * 2} days. We email you a payment link a few days before each one. Your online course opens with your first payment; the in-person practical and your Certificate of Completion are available once all payments are made.` },
+                  ].map(opt => (
+                    <label
+                      key={String(opt.value)}
+                      className="flex items-start gap-3 rounded-lg px-3 py-2.5 mb-2 cursor-pointer"
+                      style={{ border: `1.5px solid ${payInThree === opt.value ? "#378ADD" : "rgba(30,53,96,0.12)"}`, backgroundColor: payInThree === opt.value ? "rgba(55,138,221,0.05)" : "#ffffff" }}
+                    >
+                      <input
+                        type="radio"
+                        name="payment-option"
+                        checked={payInThree === opt.value}
+                        onChange={() => setPayInThree(opt.value)}
+                        className="mt-1"
+                      />
+                      <span>
+                        <span className="block text-sm font-semibold" style={{ color: "#1E3560" }}>{opt.title}</span>
+                        {opt.note && <span className="block text-xs mt-0.5" style={{ color: "rgba(43,48,58,0.6)" }}>{opt.note}</span>}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
 
               {/* Redeem code: gift certificate or referral code, on any course or event (not free events) */}
               {!isFreeEvent && (

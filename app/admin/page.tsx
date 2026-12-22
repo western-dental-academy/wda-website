@@ -1,3 +1,4 @@
+import { instalmentPayUrl } from '@/lib/courses/paymentPlan'
 import { auth, currentUser } from '@clerk/nextjs/server'
 import { SignOutButton } from '@clerk/nextjs'
 import { redirect } from 'next/navigation'
@@ -214,6 +215,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         feedbackWouldRecommend, feedbackShareConsent, feedbackSubmittedAt,
         referredByFirstName, referredByLastName, referredByEmail, referralRewardSent, referralRewardCode,
         groupCodeText, groupCodePercent, discountDollars,
+        paymentPlan, certificateHeld,
         student{ firstName, lastName, email, phone }
       }`
     ),
@@ -403,7 +405,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         workshopFeedback={workshopFeedback as FeedbackEntry[]}
         qrFeedback={qrFeedback as QRFeedbackEntry[]}
         giftCertificates={giftCertificates as any}
-        courseEnrollments={courseEnrollments as any}
+        courseEnrollments={(courseEnrollments as any[]).map(e => {
+          // Pay in 3: a link staff can send if the learner lost the payment email
+          const next = e.paymentPlan?.instalments?.find((i: { status: string }) => i.status !== 'paid')
+          if (!next || e.stripePaymentStatus !== 'paid') return e
+          try { return { ...e, planPayUrl: instalmentPayUrl(e._id, next.number) } } catch { return e }
+        }) as any}
         courseOfferings={courseOfferings as any}
         dentalOffices={dentalOffices as DentalOfficeEntry[]}
         officeReferrals={officeReferrals}
